@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+
+# Author:   Alec Tutin
+# Date:     2024-10-14
+
+import cv2, logging, numpy, time
+from argparse import ArgumentParser
+from cslics_light_rpi.lumen_handler import LumenHandler
+from cslics_mqtt import comms
+from pathlib import Path
+from logging import Logger
+from paho.mqtt.client import Client as MQTTClient, MQTTMessage
+from paho.mqtt.enums import CallbackAPIVersion
+from pathlib import Path
+from threading import Event, Lock, Thread
+from typing import Callable, List, Optional
+from .camera_handler import CameraHandler
+from .model_handler import ModelHandler
+
+SOFTWARE_NAME: str = 'cslics_desktop_mvp'
+SOFTWARE_VERSION: str = 'v0.0'
+SOFTWARE_TAG: str = f'{SOFTWARE_NAME} {SOFTWARE_VERSION}'
+
+mqtt_prefix: str = 'cslics_desktop'
+
+topic_stream: str = f'{mqtt_prefix}/{comms.TOPIC_POSTFIX_THUMBNAIL}'
+topic_trigger: str = f'{mqtt_prefix}/{comms.TOPIC_POSTFIX_TRIGGER}'
+topic_config_camera: str = f'{mqtt_prefix}/{comms.TOPIC_POSTFIX_CAMERA_CONFIG}'
+topic_config_model: str = f'{mqtt_prefix}/{comms.TOPIC_POSTFIX_MODEL}'
+topic_result_image: str = f'{mqtt_prefix}/{comms.TOPIC_POSTFIX_SCIENCE_DATA}'
+topic_result_boxes: str = f'{mqtt_prefix}/{comms.TOPIC_POSTFIX_BOXES}'
+
+class Options:
+    __broker_host: str = 'localhost'
+    __broker_port: int = 1883
+    __models_path: Path
+
+    def __init__(self):
+        parser = ArgumentParser(SOFTWARE_TAG, description='Host for the Minimum Viable Product of CSLICS Desktop')
+        parser.add_argument('-b', '--broker_host', metavar='host', default=self.__broker_host, help='URI for the MQTT broker host')
+        parser.add_argument('-p', '--broker_port', metavar='port', default=self.__broker_port, type=int, help='Port for the MQTT broker host')
+        parser.add_argument('-m', '--models-path', required=True, metavar='/path/to/model/directory/', help='Path to directory containing the models used by the system')
+        args = parser.parse_args()
+
+        self.__broker_host = args.broker_host
+        self.__broker_port = args.broker_port
+        self.__models_path = Path(args.models_path)
+    
+    @property
+    def broker_host(self) -> str:
+        return self.__broker_host
+    
+    @property
+    def broker_port(self) -> int:
+        return self.__broker_port
+    
+    @property
+    def models_path(self) -> Path:
+        return self.__models_path
+
+
+class CslicsDesktopMVP:
+    def __init__(self, options: Options, logger: Logger) -> None:
+        self.__logger: Logger = logger.getChild(CslicsDesktopMVP.__name__)
+        self.__options: Options = options
+
+        self.__running: bool = True
+        self.__shutdown_event = Event()
+
+        self.__frame_lock = Lock()
+        self.__frame: Optional[numpy.ndarray] = None
+        self.__model_message: Optional[comms.ModelMessage] = None
+        self.__processing_thread_event = Event()
+
+        self.__light_handler = LumenHandler()
+        self.__model_handler = ModelHandler(options.models_path, logger)
+        self.__camera_handler = CameraHandler(self.__publish_stream, logger)
+
+        self.__processing_thread = Thread(target=self.__processing_thread_loop)
+
+        self.__client = MQTTClient(CallbackAPIVersion.VERSION2, SOFTWARE_TAG)
+
+    def __connect_to_mqtt(self) -> bool:
+        self.__logger.info(f'Connecting to MQTT broker at {self.__options.broker_host}:{self.__options.broker_port}')
+
+        connected: bool = False
+        
+        while self.__running and not connected:
+            try:
+                self.__client.connect(self.__options.broker_host, self.__options.broker_port)
+                connected = True
+            except:
+                time.sleep(1.0)
+        
+        if connected:
+            self.__subscribe()
+            self.__client.loop_start()
+        
+        return connected
+    
+    def __subscribe(self) -> None:
+        self.__subscribe_topic(topic_trigger, self.__on_message_trigger)
+        self.__subscribe_topic(topic_config_camera, self.__on_message_configure_camera)
+        self.__subscribe_topic(topic_config_model, self.__on_message_configure_model)
+
+    def __subscribe_topic(self, topic: str, callback: Callable[[MQTTMessage], None], qos: int = 0) -> None:
+        self.__client.subscribe(topic, qos=qos)
+        self.__client.message_callback_add(topic, lambda client, user_data, message: callback(message))
+    
+    def __publish_stream(self, encoded_frame: bytes) -> None:
+        self.__client.publish(topic_stream, encoded_frame)
+
+    def __on_message_configure_camera(self, message: MQTTMessage) -> None:
+        settings: comms.CameraSettings = comms.CameraSettings.from_buffer(message.payload)
+        self.__logger.info(f'TODO: Camera configuration: {settings.focus}, {settings.exposure_auto}, {settings.exposure}, {settings.temperature_auto}, {settings.temperature}')
+
+    def __on_message_configure_model(self, message: MQTTMessage) -> None:
+        try:
+            self.__model_message = comms.ModelMessage.from_buffer(message.payload)
+        except Exception as e:
+            self.__logger.exception(e)
+
+            return
+        
+        self.__processing_thread_event.set()
+
+    def __on_message_trigger(self, message: MQTTMessage) -> None:
+        self.__light_handler.start(1.0)
+        frame: numpy.ndarray = self.__camera_handler.capture_image()
+        self.__light_handler.stop()
+        self.__notify_frame_ready(frame)
+
+    def __notify_frame_ready(self, frame: numpy.ndarray) -> None:
+        with self.__frame_lock:
+            self.__frame = frame
+        
+        self.__processing_thread_event.set()
+
+    def __processing_thread_loop(self) -> None:
+        image_index: int = 0
+
+        while self.__running:
+            self.__processing_thread_event.wait()
+
+            if self.__model_message is not None:
+                self.__model_handler.try_load_model(self.__model_message.name)
+                self.__model_handler.update_settings(self.__model_message.confidence_threshold, self.__model_message.iou)
+
+                self.__model_message = None
+
+            if self.__frame is not None:
+                with self.__frame_lock:
+                    boxes: List[comms.Box] = self.__model_handler.process_frame(self.__frame)
+                    boxes_message = comms.BoxesMessage(image_index, 0.0, boxes)
+                    frame_rgb: numpy.ndarray = cv2.cvtColor(self.__frame, cv2.COLOR_BGR2RGB)
+
+                    self.__frame = None
+
+                image_message: bytes = comms.pack_image(image_index, cv2.imencode('.jpg', frame_rgb))
+
+                self.__client.publish(topic_result_image, boxes_message.pack(), qos=2)
+                self.__client.publish(topic_result_boxes, image_message, qos=2)
+
+                image_index += 1
+
+    def run(self) -> None:
+        self.__processing_thread.start()
+
+        connected: bool = self.__connect_to_mqtt()
+
+        if not connected:
+            raise Exception('Unable to establish connection to the MQTT broker!')
+
+        while self.__running:
+            try:
+                input()
+            except:
+                print() #CTRL+D will not create a newline on the CLI
+                break
+    
+    def shutdown(self) -> None:
+        self.__running = False
+        self.__client.disconnect()
+        self.__processing_thread_event.set()
+        self.__shutdown_event.set()
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.DEBUG)
+    logger: Logger = logging.getLogger(SOFTWARE_NAME)
+
+    logger.info(f'Starting {SOFTWARE_TAG}')
+
+    options: Options = Options()
+
+    host = CslicsDesktopMVP(options, logger)
+    host.run()
+    host.shutdown()
+
+
+if __name__ == '__main__':
+    main()
