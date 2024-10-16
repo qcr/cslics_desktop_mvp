@@ -40,6 +40,25 @@ class ModelHandler:
             output_width = int(round(self.__model_size / frame_ratio))
 
         return cv2.resize(frame, (output_height, output_width))
+
+    def get_available_models(self) -> List[str]:
+        models: List[str] = []
+
+        for model_file in self.__models_path.glob('*.pt'):
+            models.append(model_file.stem)
+
+        return models
+    
+    def get_model_labels(self) -> List[str]:
+        if self.__model is None:
+            return []
+
+        labels: List[str] = labels
+            
+        for i in self.__model.names:
+            labels.append(self.__model.names[i])
+
+        return labels
     
     def update_settings(self, conf: float, iou: float) -> None:
         self.__conf = conf
