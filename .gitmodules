@@ -4,3 +4,6 @@
 [submodule "cslics_mqtt"]
 	path = cslics_mqtt
 	url = git@github.com:REF-RAS/cslics_mqtt.git
+[submodule "cslics_utilities"]
+	path = cslics_utilities
+	url = git@github.com:REF-RAS/cslics_utilities.git

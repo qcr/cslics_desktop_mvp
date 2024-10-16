@@ -3,7 +3,7 @@
 # Author:   Alec Tutin
 # Date:     2024-10-15
 
-import cv2, logging, numpy, time
+import cv2, logging, numpy, signal, time
 from argparse import ArgumentParser
 from cslics_desktop_mvp import comms_desktop
 from cslics_light_rpi.lumen_handler import LumenHandler
@@ -14,8 +14,8 @@ from paho.mqtt.client import Client as MQTTClient, MQTTMessage
 from paho.mqtt.enums import CallbackAPIVersion
 from pathlib import Path
 from queue import Queue
-from threading import Event, Lock, Thread
-from typing import Callable, List, Optional
+from threading import Event, Thread
+from typing import Callable, List
 from .camera_handler import CameraHandler
 from .model_handler import ModelHandler
 
@@ -53,12 +53,12 @@ class Options:
 
 
 class CslicsDesktopMVP:
-    def __init__(self, options: Options, logger: Logger) -> None:
+    def __init__(self, options: Options, logger: Logger):
         self.__logger: Logger = logger.getChild(CslicsDesktopMVP.__name__)
         self.__options: Options = options
 
-        self.__running: bool = True
         self.__shutdown_event = Event()
+        self.__running: bool = True
 
         self.__image_index: int = 0
         self.__light_handler = LumenHandler()
@@ -89,9 +89,9 @@ class CslicsDesktopMVP:
         return connected
     
     def __subscribe(self) -> None:
-        self.__subscribe_topic(comms_desktop.topic_trigger, self.__on_message_trigger)
-        self.__subscribe_topic(comms_desktop.topic_config_camera, self.__on_message_configure_camera)
-        self.__subscribe_topic(comms_desktop.topic_config_model, self.__on_message_configure_model)
+        self.__subscribe_topic(comms_desktop.topic_trigger, self.__on_message_trigger, qos=2)
+        self.__subscribe_topic(comms_desktop.topic_config_camera, self.__on_message_configure_camera, qos=2)
+        self.__subscribe_topic(comms_desktop.topic_config_model, self.__on_message_configure_model, qos=2)
 
     def __subscribe_topic(self, topic: str, callback: Callable[[MQTTMessage], None], qos: int = 0) -> None:
         self.__client.subscribe(topic, qos=qos)
@@ -112,10 +112,10 @@ class CslicsDesktopMVP:
 
             return
         
-        self.__processing_thread_queue.put(lambda: self.__load_model(self.__model_message))
+        self.__processing_thread_queue.put(lambda message=self.__model_message: self.__load_model(message))
 
     def __on_message_trigger(self, message: MQTTMessage) -> None:
-        self.__light_handler.start(1.0)
+        self.__light_handler.start(0.2)
         frame: numpy.ndarray = self.__camera_handler.capture_image()
         self.__light_handler.stop()
 
@@ -131,10 +131,16 @@ class CslicsDesktopMVP:
         boxes_message = comms.BoxesMessage(self.__image_index, 0.0, boxes)
         frame_rgb: numpy.ndarray = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
 
-        image_message: bytes = comms.pack_image(self.__image_index, cv2.imencode('.jpg', frame_rgb))
+        success, encoded = cv2.imencode('.jpg', frame_rgb)
 
-        self.__client.publish(comms_desktop.topic_result_image, boxes_message.pack(), qos=2)
-        self.__client.publish(comms_desktop.topic_result_boxes, image_message, qos=2)
+        if not success:
+            self.__logger.warning('Unable to encode image!')
+            return
+
+        image_message: bytes = comms.pack_image(self.__image_index, encoded.tobytes())
+
+        self.__client.publish(comms_desktop.topic_result_image, image_message, qos=2)
+        self.__client.publish(comms_desktop.topic_result_boxes, boxes_message.pack(), qos=2)
 
         self.__image_index += 1
         
@@ -152,8 +158,6 @@ class CslicsDesktopMVP:
         self.__model_message = None
 
     def __processing_thread_loop(self) -> None:
-        image_index: int = 0
-
         while self.__running:
             item: Callable[[], None] = self.__processing_thread_queue.get()
             item()
@@ -164,23 +168,20 @@ class CslicsDesktopMVP:
         connected: bool = self.__connect_to_mqtt()
 
         if not connected:
-            raise Exception('Unable to establish connection to the MQTT broker!')
+            raise Exception('Unable to establish a connection to the MQTT broker!')
+        
+        self.__logger.info('Connection successful!')
         
         message = comms_desktop.AvailableModelsMessage(self.__model_handler.get_available_models())
         self.__client.publish(comms_desktop.topic_models_available, message.pack(), retain=True)
-
-        while self.__running:
-            try:
-                input()
-            except:
-                print() #CTRL+D will not create a newline on the CLI
-                break
+        
+        self.__shutdown_event.wait()
     
     def shutdown(self) -> None:
         self.__running = False
+        self.__shutdown_event.set()
         self.__client.disconnect()
         self.__processing_thread_queue.put(lambda: self.__logger('Shutting down processing thread...'))
-        self.__shutdown_event.set()
 
 
 def main() -> None:
@@ -192,8 +193,10 @@ def main() -> None:
     options: Options = Options()
 
     host = CslicsDesktopMVP(options, logger)
+
+    signal.signal(signal.SIGINT, lambda signum, handler: host.shutdown())
+
     host.run()
-    host.shutdown()
 
 
 if __name__ == '__main__':

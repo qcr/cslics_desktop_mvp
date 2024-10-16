@@ -51,7 +51,7 @@ class ModelMetadataMessage:
         
         while terminator is not None:
             start: int = terminator + 1
-            terminator = comms.next_null(buffer)
+            terminator = comms.next_null(buffer, start)
 
             if terminator is None:
                 break
@@ -84,7 +84,7 @@ class AvailableModelsMessage:
         models: List[str] = []
 
         while start < len(buffer):
-            terminator = comms.next_null(buffer)
+            terminator = comms.next_null(buffer, start)
 
             if terminator is None:
                 break

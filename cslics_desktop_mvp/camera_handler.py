@@ -31,13 +31,11 @@ class CameraHandler:
         width, height = self.__camera.camera_properties['PixelArraySize']
 
         self.__configuration_still: str = self.__camera.create_still_configuration(main={'size': (width, height)})
-        self.__configuration_stream: str = self.__camera.create_video_configuration(main={'size': (width, height)})
+        self.__configuration_stream: str = self.__camera.create_video_configuration(main={'size': (1024, 768)})
 
         self.__camera.configure(self.__configuration_stream)
         
         self.__camera.encode_stream_name = 'main'
-        self.__camera.start_encoder(self.__encoder)
-
         self.start_streaming()
 
         self.__logger.info('Initialised!')
@@ -45,15 +43,19 @@ class CameraHandler:
     def start_streaming(self) -> None:
         self.__logger.info('Entering streaming mode...')
         self.__camera.configure(self.__configuration_stream)
+        self.__camera.start_encoder(self.__encoder)
         self.__camera.start()
 
     def stop_streaming(self) -> None:
         self.__logger.info('Stopping streaming...')
+        self.__camera.stop_encoder(self.__encoder)
         self.__camera.stop()
 
     def capture_image(self) -> numpy.ndarray:
         self.__logger.info('Taking still capture...')
-        self.__camera.stop()
+
+        self.stop_streaming()
+        
         self.__camera.configure(self.__configuration_still)
 
         self.__camera.start()

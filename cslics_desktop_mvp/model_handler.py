@@ -53,7 +53,7 @@ class ModelHandler:
         if self.__model is None:
             return []
 
-        labels: List[str] = labels
+        labels: List[str] = []
             
         for i in self.__model.names:
             labels.append(self.__model.names[i])
