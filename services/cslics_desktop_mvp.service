@@ -1,0 +1,14 @@
+[Unit]
+Description=Service for running the CSLICS Desktop MVP host
+After=network.target
+
+[Service]
+User=cslics
+Group=users
+WorkingDirectory=/opt/cslics/cslics_desktop_mvp/
+ExecStart=python3 -m cslics_desktop_mvp.desktop -m /home/cslics/cslics_config/models/
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
