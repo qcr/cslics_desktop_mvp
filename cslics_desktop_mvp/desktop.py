@@ -25,6 +25,7 @@ SOFTWARE_VERSION: str = 'v0.0'
 SOFTWARE_TAG: str = f'{SOFTWARE_NAME} {SOFTWARE_VERSION}'
 
 i2c_bus: int = 4
+camera_auto_calibrate_time: float = 2.0
 
 class Options:
     __broker_host: str = 'localhost'
@@ -183,11 +184,17 @@ class CslicsDesktopMVP:
         self.__processing_thread_queue.put(lambda message=self.__model_message: self.__load_model(message))
 
     def __on_message_trigger(self, message: MQTTMessage) -> None:
+        self.__processing_thread_queue.put(self.__perform_capture)
+
+    def __perform_capture(self) -> None:
         self.__light_handler.update(self.__light_intensity_capture)
+
+        time.sleep(camera_auto_calibrate_time)
+
         frame: numpy.ndarray = self.__camera_handler.capture_image()
         self.__light_handler.update(self.__light_intensity_background)
 
-        self.__processing_thread_queue.put(lambda: self.__process_frame(frame))
+        self.__process_frame(frame)
         
     def __process_frame(self, frame: numpy.ndarray) -> None:
         try:
