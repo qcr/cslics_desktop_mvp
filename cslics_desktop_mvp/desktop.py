@@ -15,7 +15,7 @@ from paho.mqtt.enums import CallbackAPIVersion
 from pathlib import Path
 from queue import Queue
 from threading import Event, Thread
-from typing import Callable, List
+from typing import Callable, List, Optional
 from .camera_handler import CameraHandler
 from .model_handler import ModelHandler
 
@@ -50,6 +50,45 @@ class Options:
     @property
     def models_path(self) -> Path:
         return self.__models_path
+    
+
+class LightDemonstrator:
+    def __init__(self, light_handler: LumenHandler, intensity_background: float):
+        self.__light_handler: LumenHandler = light_handler
+        self.__intensity_background: float = intensity_background
+        self.__active_until: float = 0.0
+
+        self.__is_shutdown: bool = False
+        self.__shutdown_event = Event()
+        self.__thread: Optional[Thread] = None
+
+    def __loop(self) -> None:
+        delta: float = self.__active_until - time.time()
+        
+        while delta > 0.0:
+            self.__shutdown_event.wait(delta)
+            delta = self.__active_until - time.time()
+
+        if not self.__is_shutdown:
+            self.__light_handler.update(self.__intensity_background)
+        
+        self.__thread = None
+
+    def demonstrate(self, active_time: float, intensity: float) -> None:
+        self.__light_handler.update(intensity)
+
+        active_until: float = time.time() + active_time
+
+        if self.__active_until < active_until:
+            self.__active_until = active_until
+
+            if self.__thread is None:
+                self.__thread = Thread(target=self.__loop, name=f'{LightDemonstrator.__name__}.__loop')
+                self.__thread.start()
+
+    def shutdown(self) -> None:
+        self.__is_shutdown = True
+        self.__shutdown_event.set()
 
 
 class CslicsDesktopMVP:
@@ -60,8 +99,12 @@ class CslicsDesktopMVP:
         self.__shutdown_event = Event()
         self.__running: bool = True
 
+        self.__light_intensity_background: float = 0.1
+        self.__light_intensity_capture: float = 0.2
+
         self.__image_index: int = 0
         self.__light_handler = LumenHandler()
+        self.__light_demonstrator = LightDemonstrator(self.__light_handler, self.__light_intensity_background)
         self.__model_handler = ModelHandler(options.models_path, logger)
         self.__camera_handler = CameraHandler(self.__publish_stream, logger)
 
@@ -89,7 +132,9 @@ class CslicsDesktopMVP:
         return connected
     
     def __subscribe(self) -> None:
+        self.__subscribe_topic(comms_desktop.topic_client_connected, self.__on_message_client_connected, qos=2)
         self.__subscribe_topic(comms_desktop.topic_trigger, self.__on_message_trigger, qos=2)
+        self.__subscribe_topic(comms_desktop.topic_config_light, self.__on_message_configure_light, qos=2)
         self.__subscribe_topic(comms_desktop.topic_config_camera, self.__on_message_configure_camera, qos=2)
         self.__subscribe_topic(comms_desktop.topic_config_model, self.__on_message_configure_model, qos=2)
 
@@ -100,8 +145,24 @@ class CslicsDesktopMVP:
     def __publish_stream(self, encoded_frame: bytes) -> None:
         self.__client.publish(comms_desktop.topic_stream, encoded_frame)
 
+    def __on_message_client_connected(self, message: MQTTMessage) -> None:
+        connected: bool = comms.unpack_bool_message(message.payload)
+
+        if connected:
+            self.__light_handler.start(self.__light_intensity_background)
+            self.__camera_handler.start()
+        else:
+            self.__light_handler.stop()
+            self.__camera_handler.stop()
+
+    def __on_message_configure_light(self, message: MQTTMessage) -> None:
+        settings: comms.lite.LightConfiguration = comms.lite.LightConfiguration.from_buffer(message.payload)
+        self.__light_intensity_capture = settings.intensity / 255.0
+        self.__light_demonstrator.demonstrate(active_time=10.0, intensity=self.__light_intensity_capture)
+
     def __on_message_configure_camera(self, message: MQTTMessage) -> None:
         settings: comms.CameraSettings = comms.CameraSettings.from_buffer(message.payload)
+        self.__light_demonstrator.demonstrate(active_time=10.0, intensity=self.__light_intensity_capture)
         self.__logger.info(f'TODO: Camera configuration: {settings.focus}, {settings.exposure_auto}, {settings.exposure}, {settings.temperature_auto}, {settings.temperature}')
 
     def __on_message_configure_model(self, message: MQTTMessage) -> None:
@@ -115,9 +176,9 @@ class CslicsDesktopMVP:
         self.__processing_thread_queue.put(lambda message=self.__model_message: self.__load_model(message))
 
     def __on_message_trigger(self, message: MQTTMessage) -> None:
-        self.__light_handler.start(0.2)
+        self.__light_handler.update(self.__light_intensity_capture)
         frame: numpy.ndarray = self.__camera_handler.capture_image()
-        self.__light_handler.stop()
+        self.__light_handler.update(self.__light_intensity_background)
 
         self.__processing_thread_queue.put(lambda: self.__process_frame(frame))
         
@@ -179,6 +240,7 @@ class CslicsDesktopMVP:
     
     def shutdown(self) -> None:
         self.__running = False
+        self.__light_demonstrator.shutdown()
         self.__shutdown_event.set()
         self.__client.disconnect()
         self.__processing_thread_queue.put(lambda: self.__logger('Shutting down processing thread...'))

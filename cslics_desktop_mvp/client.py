@@ -63,6 +63,9 @@ class CslicsDesktopClient:
         self.__available_models: Optional[comms_desktop.AvailableModelsMessage] = None
         self.__model_metadata: Optional[comms_desktop.ModelMetadataMessage] = None
 
+        self.__camera_configuration = comms.CameraSettings(0, 128, True, 128, True)
+        self.__light_intensity = int(0.2 * 255)
+
         self.__capture_handler = CaptureHandler('.', options.output_path, logger, on_render=self.__on_capture_rendered)
 
         self.__client = MQTTClient(CallbackAPIVersion.VERSION2, SOFTWARE_TAG)
@@ -70,8 +73,13 @@ class CslicsDesktopClient:
         self.__display_thread_queue = Queue[Callable[[], None]]()
         self.__display_thread = Thread(target=self.__display_thread_loop, name='display_loop')
         
-        self.__app_handler.register_close_callback(self.__shutdown)
-        self.__app_handler.set_on_capture_callback(self.__trigger)
+        self.__app_handler.main_window.register_close_callback(self.__shutdown)
+        self.__app_handler.main_window.set_on_capture_callback(self.__trigger)
+
+        self.__app_handler.main_window.light_intensity_slider.set_value(self.__light_intensity)
+        self.__app_handler.main_window.light_intensity_slider.set_on_value_changed(self.__on_set_light_intensity)
+
+        self.__app_handler.main_window.camera_focus_slider.set_on_value_changed(self.__on_set_camera_focus)
 
     def __connect_to_mqtt(self) -> bool:
         self.__logger.info(f'Connecting to MQTT broker at {self.__options.broker_host}:{self.__options.broker_port}')
@@ -88,6 +96,7 @@ class CslicsDesktopClient:
         if connected:
             self.__subscribe()
             self.__client.loop_start()
+            self.__client.publish(comms_desktop.topic_client_connected, comms.pack_bool_message(True), retain=True)
         
         return connected
     
@@ -152,8 +161,15 @@ class CslicsDesktopClient:
     def __trigger(self) -> None:
         self.__client.publish(comms_desktop.topic_trigger)
 
+    def __on_set_light_intensity(self, value: int) -> None:
+        self.__light_intensity = value
+        self.__client.publish(comms_desktop.topic_config_light, comms.lite.LightConfiguration(value).pack())
+
+    def __on_set_camera_focus(self, value: int) -> None:
+        self.__client.publish(comms_desktop.topic_config_camera, comms.CameraSettings(value, 128, True, 128, True).pack())
+
     def __update_streamed_frame(self, frame: numpy.ndarray) -> None:
-        self.__display_thread_queue.put(lambda: self.__app_handler.update_stream_image(frame))
+        self.__display_thread_queue.put(lambda: self.__app_handler.main_window.update_stream_image(frame))
 
     def __on_capture_rendered(self, rendered: numpy.ndarray) -> None:
         self.__display_thread_queue.put(lambda: self.__app_handler.on_results(rendered))
@@ -171,6 +187,8 @@ class CslicsDesktopClient:
                 job()
 
     def __shutdown(self) -> None:
+        self.__client.publish(comms_desktop.topic_client_connected, comms.pack_bool_message(False), retain=True)
+
         self.__running = False
         self.__shutdown_event.set()
         self.__client.disconnect()

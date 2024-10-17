@@ -8,8 +8,10 @@ from typing import List, Optional
 
 mqtt_prefix: str = 'cslics_desktop'
 
+topic_client_connected: str = f'{mqtt_prefix}/client_connected'
 topic_stream: str = f'{mqtt_prefix}/{comms.TOPIC_POSTFIX_THUMBNAIL}'
 topic_trigger: str = f'{mqtt_prefix}/{comms.TOPIC_POSTFIX_TRIGGER}'
+topic_config_light: str = f'{mqtt_prefix}/{comms.TOPIC_POSTFIX_LIGHT_CONFIG}'
 topic_config_camera: str = f'{mqtt_prefix}/{comms.TOPIC_POSTFIX_CAMERA_CONFIG}'
 topic_config_model: str = f'{mqtt_prefix}/{comms.TOPIC_POSTFIX_MODEL}'
 topic_result_image: str = f'{mqtt_prefix}/{comms.TOPIC_POSTFIX_SCIENCE_DATA}'

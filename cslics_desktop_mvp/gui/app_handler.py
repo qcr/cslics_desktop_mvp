@@ -5,8 +5,37 @@
 
 import numpy
 from logging import Logger
-from PySide6 import QtCore, QtGui, QtWidgets
+from PySide6 import QtGui, QtWidgets
+from PySide6.QtCore import Qt
 from typing import Callable, List, Optional
+
+class LabeledSlider:
+    def __init__(self, label: str):
+        self.__on_value_changed: Optional[Callable[[int], None]] = None
+
+        self.__label = QtWidgets.QLabel(label)
+
+        self.__slider = QtWidgets.QSlider(Qt.Orientation.Horizontal)
+        self.__slider.setMaximum(255)
+
+        self.__slider.sliderReleased.connect(self.__on_released)
+
+    def __on_released(self) -> None:
+        if self.__on_value_changed is None:
+            return
+        
+        self.__on_value_changed(self.__slider.value())
+
+    def set_value(self, value: int) -> None:
+        self.__slider.setValue(value)
+
+    def set_on_value_changed(self, callback: Callable[[int], None]) -> None:
+        self.__on_value_changed = callback
+
+    def set_layout(self, layout: QtWidgets.QLayout) -> None:
+        layout.addWidget(self.__label)
+        layout.addWidget(self.__slider)
+
 
 class MainWidget(QtWidgets.QWidget):
     def __init__(self, logger: Logger):
@@ -20,16 +49,27 @@ class MainWidget(QtWidgets.QWidget):
         self.setWindowTitle('CSLICS Desktop MVP')
 
         layout_base = QtWidgets.QHBoxLayout(self)
+
+        controls_column = QtWidgets.QVBoxLayout()
         
         self.__stream_display = QtWidgets.QLabel()
         layout_base.addWidget(self.__stream_display)
 
+        layout_base.addLayout(controls_column)
+
+        self.__light_intensity_slider = LabeledSlider('Light Intensity')
+        self.__light_intensity_slider.set_layout(controls_column)
+
+        self.__camera_focus_slider = LabeledSlider('Camera Focus')
+        self.__camera_focus_slider.set_layout(controls_column)
+
+        controls_column.addStretch()
+
         self.__capture_button = QtWidgets.QPushButton('Capture!')
-        layout_base.addWidget(self.__capture_button)
-
         self.__capture_button.clicked.connect(self.__on_capture)
+        controls_column.addWidget(self.__capture_button)
 
-        self.setFixedSize(1300, 800)
+        self.setFixedWidth(1300)
 
     def closeEvent(self, event):
         for callback in self.__close_callbacks:
@@ -40,7 +80,14 @@ class MainWidget(QtWidgets.QWidget):
 
         super().closeEvent(event)
 
-    @QtCore.Slot()
+    @property
+    def light_intensity_slider(self) -> LabeledSlider:
+        return self.__light_intensity_slider
+    
+    @property
+    def camera_focus_slider(self) -> LabeledSlider:
+        return self.__camera_focus_slider
+
     def __on_capture(self) -> None:
         if self.__on_capture_callback is None:
             self.__logger.warning('On capture callback not yet set!')
@@ -79,6 +126,7 @@ class ResultsWidget(QtWidgets.QWidget):
 
     def on_results(self, frame: numpy.ndarray) -> None:
         self.__results_display.setPixmap(AppHandler.to_qpixmap(frame, 1024))
+        self.repaint()
         
 
 class AppHandler:
@@ -91,11 +139,11 @@ class AppHandler:
         self.__main_window.register_close_callback(self.close)
         self.__main_window.show()
 
-        self.update_stream_image = self.__main_window.update_stream_image
-        self.register_close_callback = self.__main_window.register_close_callback
-        self.set_on_capture_callback = self.__main_window.set_on_capture_callback
-
         self.__results_window: Optional[ResultsWidget] = None
+
+    @property
+    def main_window(self) -> MainWidget:
+        return self.__main_window
     
     def on_results_window_closed(self) -> None:
         self.__results_window = None

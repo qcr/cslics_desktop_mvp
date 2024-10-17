@@ -21,6 +21,9 @@ class CallbackOutput(Output):
 class CameraHandler:
     def __init__(self, on_frame_stream: Callable[[bytes], None], logger: Logger):
         self.__logger: Logger = logger.getChild(CameraHandler.__name__)
+
+        self.__is_on: bool = False
+
         self.__on_frame_encoded: Callable[[bytes], None] = on_frame_stream
 
         self.__camera: Picamera2 = Picamera2()
@@ -36,17 +39,15 @@ class CameraHandler:
         self.__camera.configure(self.__configuration_stream)
         
         self.__camera.encode_stream_name = 'main'
-        self.start_streaming()
-
         self.__logger.info('Initialised!')
 
-    def start_streaming(self) -> None:
+    def __start_streaming(self) -> None:
         self.__logger.info('Entering streaming mode...')
         self.__camera.configure(self.__configuration_stream)
         self.__camera.start_encoder(self.__encoder)
         self.__camera.start()
 
-    def stop_streaming(self) -> None:
+    def __stop_streaming(self) -> None:
         self.__logger.info('Stopping streaming...')
         self.__camera.stop_encoder(self.__encoder)
         self.__camera.stop()
@@ -54,7 +55,7 @@ class CameraHandler:
     def capture_image(self) -> numpy.ndarray:
         self.__logger.info('Taking still capture...')
 
-        self.stop_streaming()
+        self.__stop_streaming()
         
         self.__camera.configure(self.__configuration_still)
 
@@ -65,10 +66,26 @@ class CameraHandler:
         frame: numpy.ndarray = request.make_array('main')
         request.release()
 
-        self.start_streaming()
+        self.__start_streaming()
         
         return frame
+    
+    def start(self) -> None:
+        if self.__is_on:
+            return
+        
+        self.__is_on = True
+        self.__start_streaming()
+
+    def stop(self) -> None:
+        if not self.__is_on:
+            return
+        
+        self.__is_on = False
+        self.__stop_streaming()
 
     def close(self) -> None:
+        self.stop()
+        
         self.__logger.info('Closing camera and releasing resources...')
         self.__camera.close()
