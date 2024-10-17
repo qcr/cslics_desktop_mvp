@@ -16,6 +16,7 @@ from queue import Empty, Queue
 from threading import Event, Thread
 from typing import Callable, Optional
 from . import comms_desktop
+from .gui.app_handler import AppHandler, MainWidget
 
 SOFTWARE_NAME: str = 'cslics_desktop_mvp_client'
 SOFTWARE_VERSION: str = 'v0.0'
@@ -51,9 +52,10 @@ class Options:
 
 
 class CslicsDesktopClient:
-    def __init__(self, options: Options, logger: Logger):
+    def __init__(self, options: Options, app_handler: AppHandler, logger: Logger):
         self.__logger: Logger = logger.getChild(CslicsDesktopClient.__name__)
         self.__options: Options = options
+        self.__app_handler: AppHandler = app_handler
 
         self.__shutdown_event = Event()
         self.__running: bool = True
@@ -67,6 +69,9 @@ class CslicsDesktopClient:
 
         self.__display_thread_queue = Queue[Callable[[], None]]()
         self.__display_thread = Thread(target=self.__display_thread_loop, name='display_loop')
+        
+        self.__app_handler.register_close_callback(self.__shutdown)
+        self.__app_handler.set_on_capture_callback(self.__trigger)
 
     def __connect_to_mqtt(self) -> bool:
         self.__logger.info(f'Connecting to MQTT broker at {self.__options.broker_host}:{self.__options.broker_port}')
@@ -114,7 +119,7 @@ class CslicsDesktopClient:
             self.__logger.info(model)
 
         if len(self.__available_models.models) > 0:
-            self.__client.publish(comms_desktop.topic_config_model, comms.ModelMessage(self.__available_models.models[0], 0.25, 0.7).pack(), retain=True)
+            self.__client.publish(comms_desktop.topic_config_model, comms.ModelMessage(self.__available_models.models[0], 0.5, 0.7).pack(), retain=True)
 
     def __on_message_model_metadata(self, message: MQTTMessage) -> None:
         try:
@@ -144,14 +149,14 @@ class CslicsDesktopClient:
 
         self.__capture_handler.set_boxes(timestamp, boxes.image_index, boxes)
 
-    def __update_streamed_frame(self, frame: bytes) -> None:
-        cv2.imshow('CSLICS Desktop - Stream', frame)
+    def __trigger(self) -> None:
+        self.__client.publish(comms_desktop.topic_trigger)
+
+    def __update_streamed_frame(self, frame: numpy.ndarray) -> None:
+        self.__display_thread_queue.put(lambda: self.__app_handler.update_stream_image(frame))
 
     def __on_capture_rendered(self, rendered: numpy.ndarray) -> None:
-        self.__display_thread_queue.put(lambda: self.__update_rendered_frame(rendered))
-
-    def __update_rendered_frame(self, frame: numpy.ndarray) -> None:
-        cv2.imshow('CSLICS Desktop - Results', cv2.resize(frame, (1024, 768)))
+        self.__display_thread_queue.put(lambda: self.__app_handler.on_results(rendered))
 
     def __display_thread_loop(self) -> None:
         while self.__running:
@@ -164,10 +169,14 @@ class CslicsDesktopClient:
 
             if job is not None:
                 job()
-            
-            cv2.waitKey(1)
+
+    def __shutdown(self) -> None:
+        self.__running = False
+        self.__shutdown_event.set()
+        self.__client.disconnect()
+        self.__display_thread_queue.put(lambda: self.__logger.info('Shutting down the render thread...'))
         
-    def run(self) -> None:
+    def start(self) -> None:
         self.__display_thread.start()
 
         connected: bool = self.__connect_to_mqtt()
@@ -176,14 +185,6 @@ class CslicsDesktopClient:
             raise Exception('Unable to establish a connection to the MQTT broker!')
         
         self.__logger.info('Connection successful!')
-
-        self.__shutdown_event.wait()
-
-    def shutdown(self) -> None:
-        self.__running = False
-        self.__shutdown_event.set()
-        self.__client.disconnect()
-        self.__display_thread_queue.put(lambda: self.__logger.info('Shutting down the display thread...'))
 
 
 def main() -> None:
@@ -194,11 +195,12 @@ def main() -> None:
 
     options: Options = Options()
 
-    client = CslicsDesktopClient(options, logger)
+    app = AppHandler(logger)
 
-    signal.signal(signal.SIGINT, lambda signum, handler: client.shutdown())
-
-    client.run()
+    client = CslicsDesktopClient(options, app, logger)
+    client.start()
+    
+    app.start()
 
 
 if __name__ == '__main__':

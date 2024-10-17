@@ -10,7 +10,8 @@
             "request": "launch",
             "module": "cslics_desktop_mvp.desktop",
             "args": [
-                "--models-path", "~/cslics_config/models/"
+                "--models-path",
+                "~/cslics_config/models/"
             ]
         },
         {
@@ -19,9 +20,18 @@
             "request": "launch",
             "module": "cslics_desktop_mvp.client",
             "args": [
-                "--broker-host", "cslics-desktop.local",
-                "--output-path", "~/cslics/desktop/"
+                "--broker-host",
+                "cslics-desktop.lan",
+                "--output-path",
+                "~/cslics/desktop/"
             ]
+        },
+        {
+            "name": "Python Debugger: Current File",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${file}",
+            "console": "integratedTerminal"
         }
     ]
 }
