@@ -3,7 +3,7 @@
 # Author:   Alec Tutin
 # Date:     2024-10-16
 
-import cv2, logging, numpy, signal, time
+import cv2, logging, numpy, time
 from argparse import ArgumentParser
 from cslics_mqtt import comms
 from cslics_utilities import CaptureHandler, RendererNeuralResult
@@ -16,7 +16,7 @@ from queue import Empty, Queue
 from threading import Event, Thread
 from typing import Callable, Optional
 from . import comms_desktop
-from .gui.app_handler import AppHandler, MainWidget
+from .gui.app_handler import AppHandler
 
 SOFTWARE_NAME: str = 'cslics_desktop_mvp_client'
 SOFTWARE_VERSION: str = 'v0.0'
@@ -164,7 +164,7 @@ class CslicsDesktopClient:
     def __on_set_light_intensity(self, value: int) -> None:
         self.__light_intensity = value
         
-        self.__client.publish(comms_desktop.topic_config_light, comms.lite.LightConfiguration(value).pack())
+        self.__client.publish(comms_desktop.topic_config_light, comms.lite.LightConfiguration(value).pack(), retain=True)
 
     def __on_set_camera_focus(self, value: int) -> None:
         self.__camera_configuration = comms.CameraSettings(
@@ -175,7 +175,7 @@ class CslicsDesktopClient:
             self.__camera_configuration.temperature_auto
         )
         
-        self.__client.publish(comms_desktop.topic_config_camera, self.__camera_configuration.pack())
+        self.__client.publish(comms_desktop.topic_config_camera, self.__camera_configuration.pack(), retain=True)
 
     def __update_streamed_frame(self, frame: numpy.ndarray) -> None:
         self.__display_thread_queue.put(lambda: self.__app_handler.main_window.update_stream_image(frame))
