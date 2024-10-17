@@ -77,9 +77,9 @@ class CslicsDesktopClient:
         self.__app_handler.main_window.set_on_capture_callback(self.__trigger)
 
         self.__app_handler.main_window.light_intensity_slider.set_value(self.__light_intensity)
-        self.__app_handler.main_window.light_intensity_slider.set_on_value_changed(self.__on_set_light_intensity)
+        self.__app_handler.main_window.light_intensity_slider.set_on_edit(self.__on_set_light_intensity)
 
-        self.__app_handler.main_window.camera_focus_slider.set_on_value_changed(self.__on_set_camera_focus)
+        self.__app_handler.main_window.camera_focus_slider.set_on_end_edit(self.__on_set_camera_focus)
 
     def __connect_to_mqtt(self) -> bool:
         self.__logger.info(f'Connecting to MQTT broker at {self.__options.broker_host}:{self.__options.broker_port}')
@@ -163,10 +163,19 @@ class CslicsDesktopClient:
 
     def __on_set_light_intensity(self, value: int) -> None:
         self.__light_intensity = value
+        
         self.__client.publish(comms_desktop.topic_config_light, comms.lite.LightConfiguration(value).pack())
 
     def __on_set_camera_focus(self, value: int) -> None:
-        self.__client.publish(comms_desktop.topic_config_camera, comms.CameraSettings(value, 128, True, 128, True).pack())
+        self.__camera_configuration = comms.CameraSettings(
+            value,
+            self.__camera_configuration.exposure,
+            self.__camera_configuration.exposure_auto,
+            self.__camera_configuration.temperature,
+            self.__camera_configuration.temperature_auto
+        )
+        
+        self.__client.publish(comms_desktop.topic_config_camera, self.__camera_configuration.pack())
 
     def __update_streamed_frame(self, frame: numpy.ndarray) -> None:
         self.__display_thread_queue.put(lambda: self.__app_handler.main_window.update_stream_image(frame))

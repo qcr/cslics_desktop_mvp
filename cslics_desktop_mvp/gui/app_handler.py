@@ -11,26 +11,42 @@ from typing import Callable, List, Optional
 
 class LabeledSlider:
     def __init__(self, label: str):
-        self.__on_value_changed: Optional[Callable[[int], None]] = None
+        self.__on_edit: Optional[Callable[[int], None]] = None
+        self.__on_end_edit: Optional[Callable[[int], None]] = None
 
         self.__label = QtWidgets.QLabel(label)
 
         self.__slider = QtWidgets.QSlider(Qt.Orientation.Horizontal)
         self.__slider.setMaximum(255)
 
+        self.__value: int = 0
+
+        self.__slider.valueChanged.connect(self.__on_value_changed)
         self.__slider.sliderReleased.connect(self.__on_released)
 
-    def __on_released(self) -> None:
-        if self.__on_value_changed is None:
+    def __on_value_changed(self, value: int) -> None:
+        self.__value = value
+
+        if self.__on_edit is None:
             return
         
-        self.__on_value_changed(self.__slider.value())
+        self.__on_edit(value)
+
+    def __on_released(self) -> None:
+        if self.__on_end_edit is None:
+            return
+        
+        self.__on_end_edit(self.__value)
 
     def set_value(self, value: int) -> None:
+        self.__value = value
         self.__slider.setValue(value)
 
-    def set_on_value_changed(self, callback: Callable[[int], None]) -> None:
-        self.__on_value_changed = callback
+    def set_on_edit(self, callback: Callable[[int], None]) -> None:
+        self.__on_edit = callback
+
+    def set_on_end_edit(self, callback: Callable[[int], None]) -> None:
+        self.__on_end_edit = callback
 
     def set_layout(self, layout: QtWidgets.QLayout) -> None:
         layout.addWidget(self.__label)

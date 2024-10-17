@@ -8,6 +8,7 @@ from argparse import ArgumentParser
 from cslics_desktop_mvp import comms_desktop
 from cslics_light_rpi.lumen_handler import LumenHandler
 from cslics_mqtt import comms
+from cslics_utilities import ArducamFocuser
 from pathlib import Path
 from logging import Logger
 from paho.mqtt.client import Client as MQTTClient, MQTTMessage
@@ -22,6 +23,8 @@ from .model_handler import ModelHandler
 SOFTWARE_NAME: str = 'cslics_desktop_mvp'
 SOFTWARE_VERSION: str = 'v0.0'
 SOFTWARE_TAG: str = f'{SOFTWARE_NAME} {SOFTWARE_VERSION}'
+
+i2c_bus: int = 4
 
 class Options:
     __broker_host: str = 'localhost'
@@ -107,6 +110,7 @@ class CslicsDesktopMVP:
         self.__light_demonstrator = LightDemonstrator(self.__light_handler, self.__light_intensity_background)
         self.__model_handler = ModelHandler(options.models_path, logger)
         self.__camera_handler = CameraHandler(self.__publish_stream, logger)
+        self.__focuser = ArducamFocuser(i2c_bus)
 
         self.__processing_thread_queue = Queue[Callable[[], None]]()
         self.__processing_thread = Thread(target=self.__processing_thread_loop, name='processing_loop')
@@ -162,8 +166,11 @@ class CslicsDesktopMVP:
 
     def __on_message_configure_camera(self, message: MQTTMessage) -> None:
         settings: comms.CameraSettings = comms.CameraSettings.from_buffer(message.payload)
+
+        focus: int = int((settings.focus / 255.0) * 1000.0)
+
         self.__light_demonstrator.demonstrate(active_time=10.0, intensity=self.__light_intensity_capture)
-        self.__logger.info(f'TODO: Camera configuration: {settings.focus}, {settings.exposure_auto}, {settings.exposure}, {settings.temperature_auto}, {settings.temperature}')
+        self.__focuser.set(ArducamFocuser.OPT_FOCUS, focus)
 
     def __on_message_configure_model(self, message: MQTTMessage) -> None:
         try:
