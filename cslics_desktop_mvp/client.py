@@ -6,7 +6,7 @@
 import cv2, logging, numpy, time
 from argparse import ArgumentParser
 from cslics_mqtt import comms
-from cslics_utilities import CaptureHandler, RendererNeuralResult
+from cslics_utilities import CaptureHandler, CaptureResult, RendererNeuralResult
 from datetime import datetime
 from logging import Logger
 from paho.mqtt.client import Client as MQTTClient, MQTTMessage
@@ -66,7 +66,7 @@ class CslicsDesktopClient:
         self.__camera_configuration = comms.CameraSettings(0, 128, True, 128, True)
         self.__light_intensity = int(0.2 * 255)
 
-        self.__capture_handler = CaptureHandler('.', options.output_path, logger, on_render=self.__on_capture_rendered)
+        self.__capture_handler = CaptureHandler('.', options.output_path, logger, on_capture_completed=self.__on_capture_completed)
 
         self.__client = MQTTClient(CallbackAPIVersion.VERSION2, SOFTWARE_TAG)
 
@@ -186,8 +186,8 @@ class CslicsDesktopClient:
     def __update_streamed_frame(self, frame: numpy.ndarray) -> None:
         self.__display_thread_queue.put(lambda: self.__app_handler.update_stream_image(frame))
 
-    def __on_capture_rendered(self, rendered: numpy.ndarray) -> None:
-        self.__display_thread_queue.put(lambda: self.__app_handler.on_results(rendered))
+    def __on_capture_completed(self, capture_result: CaptureResult) -> None:
+        self.__display_thread_queue.put(lambda: self.__app_handler.on_results(capture_result))
 
     def __display_thread_loop(self) -> None:
         while self.__running:
