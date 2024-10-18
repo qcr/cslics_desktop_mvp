@@ -9,17 +9,24 @@ from PySide6 import QtGui, QtWidgets
 from PySide6.QtCore import Qt
 from typing import Callable, List, Optional
 
-class LabeledSlider:
+class LabeledSlider(QtWidgets.QWidget):
     def __init__(self, label: str):
+        super().__init__()
+
+        self.__value: int = 0
+
         self.__on_edit: Optional[Callable[[int], None]] = None
         self.__on_end_edit: Optional[Callable[[int], None]] = None
 
+        self.__layout = QtWidgets.QVBoxLayout(self)
+
         self.__label = QtWidgets.QLabel(label)
+        self.__layout.addWidget(self.__label)
 
         self.__slider = QtWidgets.QSlider(Qt.Orientation.Horizontal)
-        self.__slider.setMaximum(255)
+        self.__layout.addWidget(self.__slider)
 
-        self.__value: int = 0
+        self.__slider.setMaximum(255)
 
         self.__slider.valueChanged.connect(self.__on_value_changed)
         self.__slider.sliderReleased.connect(self.__on_released)
@@ -53,6 +60,53 @@ class LabeledSlider:
         layout.addWidget(self.__slider)
 
 
+class LabeledCombobox(QtWidgets.QWidget):
+    def __init__(self, label: str, items: List[str]):
+        super().__init__()
+
+        self.__items: List[str] = []
+        self.__on_edit: Optional[Callable[[str], None]] = None
+
+        self.__layout = QtWidgets.QVBoxLayout(self)
+
+        self.__label = QtWidgets.QLabel(label)
+        self.__layout.addWidget(self.__label)
+
+        self.__combobox = QtWidgets.QComboBox()
+        self.__layout.addWidget(self.__combobox)
+
+        self.set_items(items)
+        self.__combobox.currentIndexChanged.connect(self.__on_value_changed)
+
+    @property
+    def items(self) -> List[str]:
+        return self.__items
+
+    def __on_value_changed(self, value: int) -> None:
+        if self.__on_edit is None:
+            return
+        
+        self.__on_edit(self.__items[value])
+
+    def set_items(self, items: List[str]) -> None:
+        self.__combobox.clear()
+        self.__items = items
+        self.__combobox.addItems(items)
+
+    def set_value(self, value: int) -> None:
+        if value >= len(self.__items):
+            raise IndexError(f'Index {value} was out of range! Must be < {len(self.__items)}')
+        
+        self.__combobox.setCurrentIndex(value)
+
+    def set_value(self, value: str) -> None:
+        index: int = self.__items.index(value)
+        self.__combobox.setCurrentIndex(index)
+
+    def set_on_edit(self, callback: Callable[[int], None]) -> None:
+        self.__on_edit = callback
+
+
 class MainWindow(QtWidgets.QMainWindow):
     def __init__(self, logger: Logger):
         super().__init__()
@@ -71,17 +125,20 @@ class MainWindow(QtWidgets.QMainWindow):
         self.__layout_base.addWidget(self.__stream_display)
 
         self.__controls_column_widget = QtWidgets.QWidget()
-        self.__controls_column_widget.setFixedWidth(200)
+        self.__controls_column_widget.setFixedWidth(400)
 
         self.__controls_column = QtWidgets.QVBoxLayout(self.__controls_column_widget)
 
         self.__layout_base.addWidget(self.__controls_column_widget)
 
         self.__light_intensity_slider = LabeledSlider('Light Intensity')
-        self.__light_intensity_slider.set_layout(self.__controls_column)
+        self.__controls_column.addWidget(self.__light_intensity_slider)
 
         self.__camera_focus_slider = LabeledSlider('Camera Focus')
-        self.__camera_focus_slider.set_layout(self.__controls_column)
+        self.__controls_column.addWidget(self.__camera_focus_slider)
+
+        self.__model_combobox = LabeledCombobox('Model', [])
+        self.__controls_column.addWidget(self.__model_combobox)
 
         self.__controls_column.addStretch()
 
@@ -107,6 +164,10 @@ class MainWindow(QtWidgets.QMainWindow):
     @property
     def camera_focus_slider(self) -> LabeledSlider:
         return self.__camera_focus_slider
+    
+    @property
+    def model_combobox(self) -> LabeledCombobox:
+        return self.__model_combobox
 
     def __on_capture(self) -> None:
         if self.__on_capture_callback is None:
@@ -115,14 +176,14 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self.__on_capture_callback()
 
-    def update_stream_image(self, frame: numpy.ndarray) -> None:
-        self.__stream_display.setPixmap(AppHandler.to_qpixmap(frame, 1024))
+    def set_on_capture_callback(self, on_capture: Callable[[], None]) -> None:
+        self.__on_capture_callback = on_capture
 
     def register_close_callback(self, on_close: Callable[[], None]) -> None:
         self.__close_callbacks.append(on_close)
 
-    def set_on_capture_callback(self, on_capture: Callable[[], None]) -> None:
-        self.__on_capture_callback = on_capture
+    def update_stream_image(self, frame: numpy.ndarray) -> None:
+        self.__stream_display.setPixmap(AppHandler.to_qpixmap(frame, 1024))
 
 
 class ResultsWidget(QtWidgets.QWidget):

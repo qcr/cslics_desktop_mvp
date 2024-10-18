@@ -80,6 +80,8 @@ class CslicsDesktopClient:
         self.__app_handler.main_window.light_intensity_slider.set_on_edit(self.__on_set_light_intensity)
 
         self.__app_handler.main_window.camera_focus_slider.set_on_end_edit(self.__on_set_camera_focus)
+        
+        self.__app_handler.main_window.model_combobox.set_on_edit(self.__on_set_model)
 
     def __connect_to_mqtt(self) -> bool:
         self.__logger.info(f'Connecting to MQTT broker at {self.__options.broker_host}:{self.__options.broker_port}')
@@ -121,14 +123,9 @@ class CslicsDesktopClient:
             self.__available_models = comms_desktop.AvailableModelsMessage.from_buffer(message.payload)
         except Exception as e:
             self.__logger.exception(e)
+            return
 
-        self.__logger.info('Available models:')
-
-        for model in self.__available_models.models:
-            self.__logger.info(model)
-
-        if len(self.__available_models.models) > 0:
-            self.__client.publish(comms_desktop.topic_config_model, comms.ModelMessage(self.__available_models.models[0], 0.5, 0.7).pack(), retain=True)
+        self.__app_handler.main_window.model_combobox.set_items(self.__available_models.models)
 
     def __on_message_model_metadata(self, message: MQTTMessage) -> None:
         try:
@@ -158,6 +155,9 @@ class CslicsDesktopClient:
 
         self.__capture_handler.set_boxes(timestamp, boxes.image_index, boxes)
 
+    def __request_model(self, name: str, confidence_threshold: float = 0.5, iou: float = 0.7) -> None:
+        self.__client.publish(comms_desktop.topic_config_model, comms.ModelMessage(name, confidence_threshold, iou).pack(), retain=True)
+
     def __trigger(self) -> None:
         self.__client.publish(comms_desktop.topic_trigger)
 
@@ -176,6 +176,12 @@ class CslicsDesktopClient:
         )
         
         self.__client.publish(comms_desktop.topic_config_camera, self.__camera_configuration.pack(), retain=True)
+
+    def __on_set_model(self, value: str) -> None:
+        if self.__model_metadata is not None and self.__model_metadata.name is value:
+            return
+
+        self.__request_model(value)
 
     def __update_streamed_frame(self, frame: numpy.ndarray) -> None:
         self.__display_thread_queue.put(lambda: self.__app_handler.main_window.update_stream_image(frame))
