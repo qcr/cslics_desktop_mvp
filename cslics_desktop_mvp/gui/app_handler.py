@@ -29,13 +29,13 @@ class LabeledSlider:
 
         if self.__on_edit is None:
             return
-        
+
         self.__on_edit(value)
 
     def __on_released(self) -> None:
         if self.__on_end_edit is None:
             return
-        
+
         self.__on_end_edit(self.__value)
 
     def set_value(self, value: int) -> None:
@@ -53,7 +53,7 @@ class LabeledSlider:
         layout.addWidget(self.__slider)
 
 
-class MainWidget(QtWidgets.QWidget):
+class MainWindow(QtWidgets.QMainWindow):
     def __init__(self, logger: Logger):
         super().__init__()
 
@@ -64,28 +64,32 @@ class MainWidget(QtWidgets.QWidget):
 
         self.setWindowTitle('CSLICS Desktop MVP')
 
-        layout_base = QtWidgets.QHBoxLayout(self)
-
-        controls_column = QtWidgets.QVBoxLayout()
+        self.__base_widget = QtWidgets.QWidget()
+        self.__layout_base = QtWidgets.QHBoxLayout(self.__base_widget)
         
         self.__stream_display = QtWidgets.QLabel()
-        layout_base.addWidget(self.__stream_display)
+        self.__layout_base.addWidget(self.__stream_display)
 
-        layout_base.addLayout(controls_column)
+        self.__controls_column_widget = QtWidgets.QWidget()
+        self.__controls_column_widget.setFixedWidth(200)
+
+        self.__controls_column = QtWidgets.QVBoxLayout(self.__controls_column_widget)
+
+        self.__layout_base.addWidget(self.__controls_column_widget)
 
         self.__light_intensity_slider = LabeledSlider('Light Intensity')
-        self.__light_intensity_slider.set_layout(controls_column)
+        self.__light_intensity_slider.set_layout(self.__controls_column)
 
         self.__camera_focus_slider = LabeledSlider('Camera Focus')
-        self.__camera_focus_slider.set_layout(controls_column)
+        self.__camera_focus_slider.set_layout(self.__controls_column)
 
-        controls_column.addStretch()
+        self.__controls_column.addStretch()
 
         self.__capture_button = QtWidgets.QPushButton('Capture!')
         self.__capture_button.clicked.connect(self.__on_capture)
-        controls_column.addWidget(self.__capture_button)
+        self.__controls_column.addWidget(self.__capture_button)
 
-        self.setFixedWidth(1300)
+        self.setCentralWidget(self.__base_widget)
 
     def closeEvent(self, event):
         for callback in self.__close_callbacks:
@@ -99,7 +103,7 @@ class MainWidget(QtWidgets.QWidget):
     @property
     def light_intensity_slider(self) -> LabeledSlider:
         return self.__light_intensity_slider
-    
+
     @property
     def camera_focus_slider(self) -> LabeledSlider:
         return self.__camera_focus_slider
@@ -108,7 +112,7 @@ class MainWidget(QtWidgets.QWidget):
         if self.__on_capture_callback is None:
             self.__logger.warning('On capture callback not yet set!')
             return
-        
+
         self.__on_capture_callback()
 
     def update_stream_image(self, frame: numpy.ndarray) -> None:
@@ -133,8 +137,6 @@ class ResultsWidget(QtWidgets.QWidget):
         
         self.__results_display = QtWidgets.QLabel()
         layout_base.addWidget(self.__results_display)
-        
-        self.setFixedSize(1100, 800)
 
     def closeEvent(self, event):
         self.__on_close()
@@ -143,33 +145,32 @@ class ResultsWidget(QtWidgets.QWidget):
     def on_results(self, frame: numpy.ndarray) -> None:
         self.__results_display.setPixmap(AppHandler.to_qpixmap(frame, 1024))
         self.repaint()
-        
+
 
 class AppHandler:
     def __init__(self, logger: Logger):
-        self.__logger: Logger = logger
+        self.__app = QtWidgets.QApplication([])
+        self.__app.setStyle('adwaita')
 
-        self.__app = QtWidgets.QApplication()
-
-        self.__main_window = MainWidget(logger)
+        self.__main_window = MainWindow(logger)
         self.__main_window.register_close_callback(self.close)
         self.__main_window.show()
 
         self.__results_window: Optional[ResultsWidget] = None
 
     @property
-    def main_window(self) -> MainWidget:
+    def main_window(self) -> MainWindow:
         return self.__main_window
-    
+
     def on_results_window_closed(self) -> None:
         self.__results_window = None
-    
+
     def on_results(self, rendered_frame: numpy.ndarray) -> None:
         if self.__results_window is None:
             self.__results_window = ResultsWidget(self.on_results_window_closed)
-            self.__results_window.show()
 
         self.__results_window.on_results(rendered_frame)
+        self.__results_window.show()
 
     def start(self) -> None:
         self.__app.exec()
