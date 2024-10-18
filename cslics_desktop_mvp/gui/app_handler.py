@@ -148,6 +148,8 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self.setCentralWidget(self.__base_widget)
 
+        self.__results_window: Optional[ResultsWidget] = None
+
     def closeEvent(self, event):
         for callback in self.__close_callbacks:
             try:
@@ -185,6 +187,16 @@ class MainWindow(QtWidgets.QMainWindow):
     def update_stream_image(self, frame: numpy.ndarray) -> None:
         self.__stream_display.setPixmap(AppHandler.to_qpixmap(frame, 1024))
 
+    def __on_results_window_closed(self) -> None:
+        self.__results_window = None
+
+    def on_results(self, rendered_frame: numpy.ndarray) -> None:
+        if self.__results_window is None:
+            self.__results_window = ResultsWidget(self.__on_results_window_closed)
+
+        self.__results_window.on_results(rendered_frame)
+        self.__results_window.show()
+
 
 class ResultsWidget(QtWidgets.QWidget):
     def __init__(self, on_close: Callable[[], None]):
@@ -194,10 +206,10 @@ class ResultsWidget(QtWidgets.QWidget):
 
         self.setWindowTitle('CSLICS Desktop MVP - Results')
 
-        layout_base = QtWidgets.QHBoxLayout(self)
+        self.__layout_base = QtWidgets.QHBoxLayout(self)
         
         self.__results_display = QtWidgets.QLabel()
-        layout_base.addWidget(self.__results_display)
+        self.__layout_base.addWidget(self.__results_display)
 
     def closeEvent(self, event):
         self.__on_close()
@@ -217,21 +229,9 @@ class AppHandler:
         self.__main_window.register_close_callback(self.close)
         self.__main_window.show()
 
-        self.__results_window: Optional[ResultsWidget] = None
-
     @property
     def main_window(self) -> MainWindow:
         return self.__main_window
-
-    def on_results_window_closed(self) -> None:
-        self.__results_window = None
-
-    def on_results(self, rendered_frame: numpy.ndarray) -> None:
-        if self.__results_window is None:
-            self.__results_window = ResultsWidget(self.on_results_window_closed)
-
-        self.__results_window.on_results(rendered_frame)
-        self.__results_window.show()
 
     def start(self) -> None:
         self.__app.exec()

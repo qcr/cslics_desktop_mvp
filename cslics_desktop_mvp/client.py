@@ -16,7 +16,7 @@ from queue import Empty, Queue
 from threading import Event, Thread
 from typing import Callable, Optional
 from . import comms_desktop
-from .gui.app_handler import AppHandler
+from .gui.app_handler import AppHandler, MainWindow
 
 SOFTWARE_NAME: str = 'cslics_desktop_mvp_client'
 SOFTWARE_VERSION: str = 'v0.0'
@@ -52,10 +52,10 @@ class Options:
 
 
 class CslicsDesktopClient:
-    def __init__(self, options: Options, app_handler: AppHandler, logger: Logger):
+    def __init__(self, options: Options, app: MainWindow, logger: Logger):
         self.__logger: Logger = logger.getChild(CslicsDesktopClient.__name__)
         self.__options: Options = options
-        self.__app_handler: AppHandler = app_handler
+        self.__app_handler: MainWindow = app
 
         self.__shutdown_event = Event()
         self.__running: bool = True
@@ -73,15 +73,15 @@ class CslicsDesktopClient:
         self.__display_thread_queue = Queue[Callable[[], None]]()
         self.__display_thread = Thread(target=self.__display_thread_loop, name='display_loop')
         
-        self.__app_handler.main_window.register_close_callback(self.__shutdown)
-        self.__app_handler.main_window.set_on_capture_callback(self.__trigger)
+        self.__app_handler.register_close_callback(self.__shutdown)
+        self.__app_handler.set_on_capture_callback(self.__trigger)
 
-        self.__app_handler.main_window.light_intensity_slider.set_value(self.__light_intensity)
-        self.__app_handler.main_window.light_intensity_slider.set_on_edit(self.__on_set_light_intensity)
+        self.__app_handler.light_intensity_slider.set_value(self.__light_intensity)
+        self.__app_handler.light_intensity_slider.set_on_edit(self.__on_set_light_intensity)
 
-        self.__app_handler.main_window.camera_focus_slider.set_on_end_edit(self.__on_set_camera_focus)
+        self.__app_handler.camera_focus_slider.set_on_end_edit(self.__on_set_camera_focus)
         
-        self.__app_handler.main_window.model_combobox.set_on_edit(self.__on_set_model)
+        self.__app_handler.model_combobox.set_on_edit(self.__on_set_model)
 
     def __connect_to_mqtt(self) -> bool:
         self.__logger.info(f'Connecting to MQTT broker at {self.__options.broker_host}:{self.__options.broker_port}')
@@ -125,7 +125,7 @@ class CslicsDesktopClient:
             self.__logger.exception(e)
             return
 
-        self.__app_handler.main_window.model_combobox.set_items(self.__available_models.models)
+        self.__app_handler.model_combobox.set_items(self.__available_models.models)
 
     def __on_message_model_metadata(self, message: MQTTMessage) -> None:
         try:
@@ -184,7 +184,7 @@ class CslicsDesktopClient:
         self.__request_model(value)
 
     def __update_streamed_frame(self, frame: numpy.ndarray) -> None:
-        self.__display_thread_queue.put(lambda: self.__app_handler.main_window.update_stream_image(frame))
+        self.__display_thread_queue.put(lambda: self.__app_handler.update_stream_image(frame))
 
     def __on_capture_rendered(self, rendered: numpy.ndarray) -> None:
         self.__display_thread_queue.put(lambda: self.__app_handler.on_results(rendered))
@@ -230,7 +230,7 @@ def main() -> None:
 
     app = AppHandler(logger)
 
-    client = CslicsDesktopClient(options, app, logger)
+    client = CslicsDesktopClient(options, app.main_window, logger)
     client.start()
     
     app.start()
