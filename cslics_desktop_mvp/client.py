@@ -19,7 +19,7 @@ from . import comms_desktop
 from .gui.app_handler import AppHandler, MainWindow
 
 SOFTWARE_NAME: str = 'cslics_desktop_mvp_client'
-SOFTWARE_VERSION: str = 'v1.0'
+SOFTWARE_VERSION: str = 'v1.1'
 SOFTWARE_TAG: str = f'{SOFTWARE_NAME} {SOFTWARE_VERSION}'
 
 class Options:

@@ -11,27 +11,19 @@ from PySide6.QtCore import Qt
 from typing import Callable, List, Optional
 
 
-class LabeledSlider(QtWidgets.QWidget):
-    def __init__(self, label: str):
-        super().__init__()
+class SliderExtended(QtWidgets.QSlider):
+    def __init__(self):
+        super().__init__(Qt.Orientation.Horizontal)
 
         self.__value: int = 0
 
         self.__on_edit: Optional[Callable[[int], None]] = None
         self.__on_end_edit: Optional[Callable[[int], None]] = None
 
-        self.__layout = QtWidgets.QVBoxLayout(self)
+        self.setMaximum(255)
 
-        self.__label = QtWidgets.QLabel(label)
-        self.__layout.addWidget(self.__label)
-
-        self.__slider = QtWidgets.QSlider(Qt.Orientation.Horizontal)
-        self.__layout.addWidget(self.__slider)
-
-        self.__slider.setMaximum(255)
-
-        self.__slider.valueChanged.connect(self.__on_value_changed)
-        self.__slider.sliderReleased.connect(self.__on_released)
+        self.valueChanged.connect(self.__on_value_changed)
+        self.sliderReleased.connect(self.__on_released)
 
     def __on_value_changed(self, value: int) -> None:
         self.__value = value
@@ -49,7 +41,7 @@ class LabeledSlider(QtWidgets.QWidget):
 
     def set_value(self, value: int) -> None:
         self.__value = value
-        self.__slider.setValue(value)
+        self.setValue(value)
 
     def set_on_edit(self, callback: Callable[[int], None]) -> None:
         self.__on_edit = callback
@@ -57,28 +49,16 @@ class LabeledSlider(QtWidgets.QWidget):
     def set_on_end_edit(self, callback: Callable[[int], None]) -> None:
         self.__on_end_edit = callback
 
-    def set_layout(self, layout: QtWidgets.QLayout) -> None:
-        layout.addWidget(self.__label)
-        layout.addWidget(self.__slider)
 
-
-class LabeledCombobox(QtWidgets.QWidget):
-    def __init__(self, label: str, items: List[str]):
+class ComboboxExtended(QtWidgets.QComboBox):
+    def __init__(self, items: List[str]):
         super().__init__()
 
         self.__items: List[str] = []
         self.__on_edit: Optional[Callable[[str], None]] = None
 
-        self.__layout = QtWidgets.QVBoxLayout(self)
-
-        self.__label = QtWidgets.QLabel(label)
-        self.__layout.addWidget(self.__label)
-
-        self.__combobox = QtWidgets.QComboBox()
-        self.__layout.addWidget(self.__combobox)
-
         self.set_items(items)
-        self.__combobox.currentIndexChanged.connect(self.__on_value_changed)
+        self.currentIndexChanged.connect(self.__on_value_changed)
 
     @property
     def items(self) -> List[str]:
@@ -91,22 +71,40 @@ class LabeledCombobox(QtWidgets.QWidget):
         self.__on_edit(self.__items[value])
 
     def set_items(self, items: List[str]) -> None:
-        self.__combobox.clear()
+        self.clear()
         self.__items = items
-        self.__combobox.addItems(items)
+        self.addItems(items)
 
     def set_value(self, value: int) -> None:
         if value >= len(self.__items):
             raise IndexError(f'Index {value} was out of range! Must be < {len(self.__items)}')
         
-        self.__combobox.setCurrentIndex(value)
+        self.setCurrentIndex(value)
 
     def set_value(self, value: str) -> None:
         index: int = self.__items.index(value)
-        self.__combobox.setCurrentIndex(index)
+        self.setCurrentIndex(index)
 
     def set_on_edit(self, callback: Callable[[int], None]) -> None:
         self.__on_edit = callback
+
+
+class LineEditExtended(QtWidgets.QLineEdit):
+    def __init__(self):
+        super().__init__()
+
+        self.__on_end_edit: Optional[Callable[[str], None]] = None
+
+        self.editingFinished.connect(self.__on_value_changed)
+        
+    def __on_value_changed(self) -> None:
+        if self.__on_end_edit is None:
+            return
+        
+        self.__on_end_edit(self.text())
+
+    def set_on_end_edit(self, callback: Callable[[str], None]) -> None:
+        self.__on_end_edit = callback
 
 
 class MainWindow(QtWidgets.QMainWindow):
@@ -133,16 +131,20 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self.__layout_base.addWidget(self.__controls_column_widget)
 
-        self.__light_intensity_slider = LabeledSlider('Light Intensity')
-        self.__controls_column.addWidget(self.__light_intensity_slider)
+        self.__light_intensity_slider = SliderExtended()
+        self.__add_labelled_widget('Light Intensity', self.__light_intensity_slider)
 
-        self.__camera_focus_slider = LabeledSlider('Camera Focus')
-        self.__controls_column.addWidget(self.__camera_focus_slider)
+        self.__camera_focus_slider = SliderExtended()
+        self.__add_labelled_widget('Camera Focus', self.__camera_focus_slider)
 
-        self.__model_combobox = LabeledCombobox('Model', [])
+        self.__model_combobox = ComboboxExtended([])
+        self.__add_labelled_widget('Model', self.__model_combobox)
         self.__controls_column.addWidget(self.__model_combobox)
 
         self.__controls_column.addStretch()
+
+        self.__species_code_input = LineEditExtended()
+        self.__add_labelled_widget('Species Code', self.__species_code_input)
 
         self.__capture_button = QtWidgets.QPushButton('Capture!')
         self.__capture_button.clicked.connect(self.__on_capture)
@@ -162,16 +164,24 @@ class MainWindow(QtWidgets.QMainWindow):
         super().closeEvent(event)
 
     @property
-    def light_intensity_slider(self) -> LabeledSlider:
+    def light_intensity_slider(self) -> SliderExtended:
         return self.__light_intensity_slider
 
     @property
-    def camera_focus_slider(self) -> LabeledSlider:
+    def camera_focus_slider(self) -> SliderExtended:
         return self.__camera_focus_slider
     
     @property
-    def model_combobox(self) -> LabeledCombobox:
+    def model_combobox(self) -> ComboboxExtended:
         return self.__model_combobox
+    
+    @property
+    def species_code_input(self) -> QtWidgets.QLineEdit:
+        return self.__species_code_input
+
+    def __add_labelled_widget(self, label: str, widget: QtWidgets.QWidget) -> None:
+        self.__controls_column.addWidget(QtWidgets.QLabel(label))
+        self.__controls_column.addWidget(widget)
 
     def __on_capture(self) -> None:
         if self.__on_capture_callback is None:
@@ -276,11 +286,11 @@ class ResultsWidget(QtWidgets.QWidget):
         self.__button_undo_last_sample.clicked.connect(self.__undo_result)
         self.__right_panel_layout.addWidget(self.__button_undo_last_sample)
 
-        # Button to close the results window (wiping result)
+        # Button clear the existing results
         
-        self.__button_close = QtWidgets.QPushButton('Clear Results')
-        self.__button_close.clicked.connect(self.__clear_results)
-        self.__right_panel_layout.addWidget(self.__button_close)
+        self.__button_clear = QtWidgets.QPushButton('Clear Results')
+        self.__button_clear.clicked.connect(self.__clear_results)
+        self.__right_panel_layout.addWidget(self.__button_clear)
 
     @property
     def fertilisation_tank_volume(self) -> int:
