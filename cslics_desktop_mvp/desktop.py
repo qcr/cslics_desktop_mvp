@@ -21,7 +21,7 @@ from .camera_handler import CameraHandler
 from .model_handler import ModelHandler
 
 SOFTWARE_NAME: str = 'cslics_desktop_mvp'
-SOFTWARE_VERSION: str = 'v0.0'
+SOFTWARE_VERSION: str = 'v1.0'
 SOFTWARE_TAG: str = f'{SOFTWARE_NAME} {SOFTWARE_VERSION}'
 
 i2c_bus: int = 4
