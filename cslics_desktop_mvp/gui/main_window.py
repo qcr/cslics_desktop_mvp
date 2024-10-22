@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+
+# Author:   Alec Tutin
+# Date:     2024-10-22
+
+import numpy
+from logging import Logger
+from PySide6 import QtWidgets
+from typing import Callable, List, Optional
+from .widgets import ComboboxExtended, LineEditExtended, SliderExtended
+from .widget_results import default_image, ResultsWidget, to_qpixmap
+from ..desktop_session import Session
+
+
+class MainWindow(QtWidgets.QMainWindow):
+    def __init__(self, logger: Logger):
+        super().__init__()
+
+        self.__logger: Logger = logger
+        self.__close_callbacks: List[Callable[[], None]] = []
+
+        self.__on_capture_callback: Optional[Callable[[], None]] = None
+
+        self.setWindowTitle('CSLICS Desktop MVP')
+
+        self.__base_widget = QtWidgets.QWidget()
+        self.__layout_base = QtWidgets.QHBoxLayout(self.__base_widget)
+        
+        self.__stream_display = QtWidgets.QLabel()
+        self.__stream_display.setPixmap(default_image(1024))
+        self.__layout_base.addWidget(self.__stream_display)
+
+        self.__controls_column_widget = QtWidgets.QWidget()
+        self.__controls_column_widget.setFixedWidth(400)
+
+        self.__controls_column = QtWidgets.QVBoxLayout(self.__controls_column_widget)
+
+        self.__layout_base.addWidget(self.__controls_column_widget)
+
+        self.__light_intensity_slider = SliderExtended()
+        self.__add_labelled_widget('Light Intensity', self.__light_intensity_slider)
+
+        self.__camera_focus_slider = SliderExtended()
+        self.__add_labelled_widget('Camera Focus', self.__camera_focus_slider)
+
+        self.__model_combobox = ComboboxExtended([])
+        self.__add_labelled_widget('Model', self.__model_combobox)
+        self.__controls_column.addWidget(self.__model_combobox)
+
+        self.__controls_column.addStretch()
+
+        self.__session_code_input = LineEditExtended()
+        self.__add_labelled_widget('Session Code', self.__session_code_input)
+
+        self.__capture_button = QtWidgets.QPushButton('Capture!')
+        self.__capture_button.setEnabled(False)
+        self.__capture_button.clicked.connect(self.__on_capture)
+        self.__controls_column.addWidget(self.__capture_button)
+
+        self.setCentralWidget(self.__base_widget)
+
+        self.__results_window = ResultsWidget()
+
+    def closeEvent(self, event) -> None:        
+        for callback in self.__close_callbacks:
+            try:
+                callback()
+            except Exception as e:
+                self.__logger.exception(e)
+
+        super().closeEvent(event)
+
+    @property
+    def light_intensity_slider(self) -> SliderExtended:
+        return self.__light_intensity_slider
+
+    @property
+    def camera_focus_slider(self) -> SliderExtended:
+        return self.__camera_focus_slider
+    
+    @property
+    def model_combobox(self) -> ComboboxExtended:
+        return self.__model_combobox
+    
+    @property
+    def session_code_input(self) -> LineEditExtended:
+        return self.__session_code_input
+
+    def __add_labelled_widget(self, label: str, widget: QtWidgets.QWidget) -> None:
+        self.__controls_column.addWidget(QtWidgets.QLabel(label))
+        self.__controls_column.addWidget(widget)
+
+    def __on_capture(self) -> None:
+        if self.__on_capture_callback is None:
+            self.__logger.warning('On capture callback not yet set!')
+            return
+
+        self.__on_capture_callback()
+
+    def set_on_capture_callback(self, on_capture: Callable[[], None]) -> None:
+        self.__on_capture_callback = on_capture
+
+    def register_close_callback(self, on_close: Callable[[], None]) -> None:
+        self.__close_callbacks.append(on_close)
+
+    def update_stream_image(self, frame: numpy.ndarray) -> None:
+        self.__stream_display.setPixmap(to_qpixmap(frame, 1024))
+
+    def set_session(self, session: Session) -> None:
+        self.__capture_button.setEnabled(True)
+        self.__results_window.set_session(session)

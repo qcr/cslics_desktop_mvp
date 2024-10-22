@@ -3,10 +3,12 @@
 # Author:   Alec Tutin
 # Date:     2024-10-16
 
-import cv2, logging, numpy, time
+import json, logging, numpy, time
 from argparse import ArgumentParser
 from cslics_mqtt import comms
-from cslics_utilities import CaptureHandler, CaptureResult, RendererNeuralResult
+from cslics_utilities import RendererNeuralResult
+from cslics_utilities.capture_handler import CaptureHandler, CaptureResult, encode_boxes_message_as_json
+from cv2 import imencode, imdecode, IMREAD_COLOR
 from datetime import datetime
 from logging import Logger
 from paho.mqtt.client import Client as MQTTClient, MQTTMessage
@@ -16,11 +18,14 @@ from queue import Empty, Queue
 from threading import Event, Thread
 from typing import Callable, Optional
 from . import comms_desktop
+from .desktop_session import Session
 from .gui.app_handler import AppHandler, MainWindow
 
 SOFTWARE_NAME: str = 'cslics_desktop_mvp_client'
-SOFTWARE_VERSION: str = 'v1.1'
+SOFTWARE_VERSION: str = 'v1.2'
 SOFTWARE_TAG: str = f'{SOFTWARE_NAME} {SOFTWARE_VERSION}'
+
+file_timestamp_format: str = '%Y%m%d_%H%M%S'
 
 class Options:
     __broker_host: str = 'cslics-desktop.local'
@@ -55,7 +60,7 @@ class CslicsDesktopClient:
     def __init__(self, options: Options, app: MainWindow, logger: Logger):
         self.__logger: Logger = logger.getChild(CslicsDesktopClient.__name__)
         self.__options: Options = options
-        self.__app_handler: MainWindow = app
+        self.__client_window: MainWindow = app
 
         self.__shutdown_event = Event()
         self.__running: bool = True
@@ -66,22 +71,26 @@ class CslicsDesktopClient:
         self.__camera_configuration = comms.CameraSettings(0, 128, True, 128, True)
         self.__light_intensity = int(0.2 * 255)
 
-        self.__capture_handler = CaptureHandler('.', options.output_path, logger, on_capture_completed=self.__on_capture_completed)
+        self.__session: Optional[Session] = None
+
+        self.__capture_handler = CaptureHandler(logger, on_capture_completed=self.__on_capture_completed)
 
         self.__client = MQTTClient(CallbackAPIVersion.VERSION2, SOFTWARE_TAG)
 
         self.__display_thread_queue = Queue[Callable[[], None]]()
         self.__display_thread = Thread(target=self.__display_thread_loop, name='display_loop')
         
-        self.__app_handler.register_close_callback(self.__shutdown)
-        self.__app_handler.set_on_capture_callback(self.__trigger)
+        self.__client_window.register_close_callback(self.__shutdown)
+        self.__client_window.set_on_capture_callback(self.__trigger)
 
-        self.__app_handler.light_intensity_slider.set_value(self.__light_intensity)
-        self.__app_handler.light_intensity_slider.set_on_edit(self.__on_set_light_intensity)
+        self.__client_window.light_intensity_slider.set_value(self.__light_intensity)
+        self.__client_window.light_intensity_slider.set_on_edit(self.__on_set_light_intensity)
 
-        self.__app_handler.camera_focus_slider.set_on_end_edit(self.__on_set_camera_focus)
+        self.__client_window.camera_focus_slider.set_on_end_edit(self.__on_set_camera_focus)
         
-        self.__app_handler.model_combobox.set_on_edit(self.__on_set_model)
+        self.__client_window.model_combobox.set_on_edit(self.__on_set_model)
+
+        self.__client_window.session_code_input.set_on_end_edit(self.__on_set_species_code)
 
     def __connect_to_mqtt(self) -> bool:
         self.__logger.info(f'Connecting to MQTT broker at {self.__options.broker_host}:{self.__options.broker_port}')
@@ -115,7 +124,7 @@ class CslicsDesktopClient:
 
     def __on_message_stream(self, message: MQTTMessage) -> None:
         encoded: numpy.ndarray = numpy.frombuffer(message.payload, dtype=numpy.uint8)
-        decoded: numpy.ndarray = cv2.imdecode(encoded, cv2.IMREAD_COLOR)
+        decoded: numpy.ndarray = imdecode(encoded, IMREAD_COLOR)
         self.__display_thread_queue.put(lambda: self.__update_streamed_frame(decoded))
 
     def __on_message_models_available(self, message: MQTTMessage) -> None:
@@ -125,7 +134,7 @@ class CslicsDesktopClient:
             self.__logger.exception(e)
             return
 
-        self.__app_handler.model_combobox.set_items(self.__available_models.models)
+        self.__client_window.model_combobox.set_items(self.__available_models.models)
 
     def __on_message_model_metadata(self, message: MQTTMessage) -> None:
         try:
@@ -183,11 +192,67 @@ class CslicsDesktopClient:
 
         self.__request_model(value)
 
+    def __on_set_species_code(self, value: str) -> None:
+        if self.__session is not None and self.__session.code != value:
+            self.__finalise_session()
+
+        self.__session = Session(value)
+        self.__client_window.set_session(self.__session)
+
     def __update_streamed_frame(self, frame: numpy.ndarray) -> None:
-        self.__display_thread_queue.put(lambda: self.__app_handler.update_stream_image(frame))
+        self.__display_thread_queue.put(lambda: self.__client_window.update_stream_image(frame))
+
+    def __get_directory_for_session(self) -> Path:
+        directory: Path = self.__options.output_path.joinpath(self.__session.code)
+        directory.mkdir(parents=True, exist_ok=True)
+
+        return directory
+
+    def __finalise_session(self) -> None:
+        if self.__session is None or not self.__session.has_sample:
+            return
+
+        results_path: Path = self.__get_directory_for_session().joinpath('session_result.json')
+
+        stocking_results: dict = {}
+        stocking_results['session_code'] = self.__session.code
+        stocking_results['samples_used'] = [result.timestamp.strftime(file_timestamp_format) for result in self.__session.samples]
+        stocking_results['corals_per_ml_target'] = self.__session.corals_per_ml_target
+        stocking_results['well_volume'] = self.__session.volume_imaging
+        stocking_results['rearing_tank_volume'] = self.__session.volume_target
+        stocking_results['total_counted'] = self.__session.total_counted
+        stocking_results['total_alive'] = self.__session.total_alive
+        stocking_results['fertilisation_ratio'] = self.__session.fertilisation_ratio
+        stocking_results['corals_per_ml_measured'] = self.__session.corals_per_ml_measured
+        stocking_results['required_fertilisation_tank_water_ml'] = self.__session.water_fertilisation_tank
+        stocking_results['required_additional_water_ml'] = self.__session.water_additional
+
+        self.__logger.info(f'Writing session results to {results_path}...')
+        results_path.write_text(json.dumps(stocking_results))
 
     def __on_capture_completed(self, capture_result: CaptureResult) -> None:
-        self.__display_thread_queue.put(lambda: self.__app_handler.on_results(capture_result))
+        self.__display_thread_queue.put(lambda: self.__session.add_capture(capture_result))
+
+        directory: Path = self.__get_directory_for_session()
+        filename_prefix: str = f'{capture_result.timestamp.strftime(file_timestamp_format)}_{self.__session.code}'
+
+        self.__logger.info(f'Storing data to {directory}/{filename_prefix}_...')
+
+        success, clean_encoded = imencode('.jpg', capture_result.image_clean)
+
+        if success:
+            directory.joinpath(f'{filename_prefix}_clean.jpg').write_bytes(clean_encoded)
+        else:
+            self.__logger.warning(f'Unable to encode "{filename_prefix}_clean.jpg"!')
+
+        success, render_encoded = imencode('.jpg', capture_result.image_rendered)
+
+        if success:
+            directory.joinpath(f'{filename_prefix}_rendered.jpg').write_bytes(render_encoded)
+        else:
+            self.__logger.warning(f'Unable to encode "{filename_prefix}_rendered.jpg"!')
+
+        directory.joinpath(f'{filename_prefix}_boxes.json').write_text(encode_boxes_message_as_json(capture_result.boxes), encoding='utf-8')
 
     def __display_thread_loop(self) -> None:
         while self.__running:
@@ -202,6 +267,8 @@ class CslicsDesktopClient:
                 job()
 
     def __shutdown(self) -> None:
+        self.__finalise_session()
+
         self.__client.publish(comms_desktop.topic_client_connected, comms.pack_bool_message(False), retain=True)
 
         self.__running = False
