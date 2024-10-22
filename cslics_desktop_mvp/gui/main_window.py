@@ -6,6 +6,8 @@
 import numpy
 from logging import Logger
 from PySide6 import QtWidgets
+from PySide6.QtCore import QRegularExpression
+from PySide6.QtGui import QRegularExpressionValidator
 from typing import Callable, List, Optional
 from .widgets import ComboboxExtended, LineEditExtended, SliderExtended
 from .widget_results import default_image, ResultsWidget, to_qpixmap
@@ -49,7 +51,10 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self.__controls_column.addStretch()
 
+        session_code_regex = QRegularExpression('^[0-9A-z_-]+$')
+
         self.__session_code_input = LineEditExtended()
+        self.__session_code_input.setValidator(QRegularExpressionValidator(session_code_regex))
         self.__add_labelled_widget('Session Code', self.__session_code_input)
 
         self.__capture_button = QtWidgets.QPushButton('Capture!')

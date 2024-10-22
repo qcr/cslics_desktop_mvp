@@ -193,6 +193,9 @@ class CslicsDesktopClient:
         self.__request_model(value)
 
     def __on_set_species_code(self, value: str) -> None:
+        if len(value) == 0:
+            return
+
         if self.__session is not None and self.__session.code != value:
             self.__finalise_session()
 
