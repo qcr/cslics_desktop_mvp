@@ -10,7 +10,7 @@ from PySide6.QtCore import QRegularExpression
 from PySide6.QtGui import QRegularExpressionValidator
 from typing import Callable, List, Optional
 from .widgets import ComboboxExtended, LineEditExtended, SliderExtended
-from .widget_results import default_image, ResultsWidget, to_qpixmap
+from .widget_results import default_qpixmap, ResultsWidget, to_qpixmap
 from ..desktop_session import Session
 
 
@@ -29,7 +29,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.__layout_base = QtWidgets.QHBoxLayout(self.__base_widget)
         
         self.__stream_display = QtWidgets.QLabel()
-        self.__stream_display.setPixmap(default_image(1024))
+        self.__stream_display.setPixmap(default_qpixmap(1024))
         self.__layout_base.addWidget(self.__stream_display)
 
         self.__controls_column_widget = QtWidgets.QWidget()
@@ -108,7 +108,7 @@ class MainWindow(QtWidgets.QMainWindow):
     def register_close_callback(self, on_close: Callable[[], None]) -> None:
         self.__close_callbacks.append(on_close)
 
-    def update_stream_image(self, frame: numpy.ndarray) -> None:
+    def update_stream_image(self, frame: bytes) -> None:
         self.__stream_display.setPixmap(to_qpixmap(frame, 1024))
 
     def set_session(self, session: Session) -> None:

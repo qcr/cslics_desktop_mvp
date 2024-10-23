@@ -6,9 +6,11 @@
 from cslics_utilities import CaptureResult
 from typing import Callable, List, Optional
 
-
 class Session:
+    __max_samples_with_images_in_memory: int = 10
+
     def __init__(self, code: str):
+
         self.__code: str = code
         self.__results: List[CaptureResult] = []
         self.__on_data_updated_callbacks: List[Callable[[], None]] = []
@@ -124,6 +126,11 @@ class Session:
 
     def add_capture(self, result: CaptureResult) -> None:
         self.__results.append(result)
+
+        result_count: int = len(self.__results)
+        if result_count > Session.__max_samples_with_images_in_memory:
+            self.__results[-1 - Session.__max_samples_with_images_in_memory].clear_images()
+
         self.__on_data_updated()
 
     def pop_result(self) -> CaptureResult:

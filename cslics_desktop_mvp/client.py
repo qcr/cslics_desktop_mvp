@@ -123,9 +123,7 @@ class CslicsDesktopClient:
         self.__client.message_callback_add(topic, lambda client, user_data, message: callback(message))
 
     def __on_message_stream(self, message: MQTTMessage) -> None:
-        encoded: numpy.ndarray = numpy.frombuffer(message.payload, dtype=numpy.uint8)
-        decoded: numpy.ndarray = imdecode(encoded, IMREAD_COLOR)
-        self.__display_thread_queue.put(lambda: self.__update_streamed_frame(decoded))
+        self.__display_thread_queue.put(lambda: self.__client_window.update_stream_image(message.payload))
 
     def __on_message_models_available(self, message: MQTTMessage) -> None:
         try:
@@ -202,9 +200,6 @@ class CslicsDesktopClient:
         self.__session = Session(value)
         self.__client_window.set_session(self.__session)
 
-    def __update_streamed_frame(self, frame: numpy.ndarray) -> None:
-        self.__display_thread_queue.put(lambda: self.__client_window.update_stream_image(frame))
-
     def __get_directory_for_session(self) -> Path:
         directory: Path = self.__options.output_path.joinpath(self.__session.code)
         directory.mkdir(parents=True, exist_ok=True)
@@ -234,6 +229,11 @@ class CslicsDesktopClient:
         results_path.write_text(json.dumps(stocking_results))
 
     def __on_capture_completed(self, capture_result: CaptureResult) -> None:
+        if self.__session is None:
+            self.__logger.warning('Capture received but we have no session!')
+            
+            return
+
         self.__display_thread_queue.put(lambda: self.__session.add_capture(capture_result))
 
         directory: Path = self.__get_directory_for_session()
@@ -241,20 +241,8 @@ class CslicsDesktopClient:
 
         self.__logger.info(f'Storing data to {directory}/{filename_prefix}_...')
 
-        success, clean_encoded = imencode('.jpg', capture_result.image_clean)
-
-        if success:
-            directory.joinpath(f'{filename_prefix}_clean.jpg').write_bytes(clean_encoded)
-        else:
-            self.__logger.warning(f'Unable to encode "{filename_prefix}_clean.jpg"!')
-
-        success, render_encoded = imencode('.jpg', capture_result.image_rendered)
-
-        if success:
-            directory.joinpath(f'{filename_prefix}_rendered.jpg').write_bytes(render_encoded)
-        else:
-            self.__logger.warning(f'Unable to encode "{filename_prefix}_rendered.jpg"!')
-
+        directory.joinpath(f'{filename_prefix}_clean.jpg').write_bytes(capture_result.image_clean)
+        directory.joinpath(f'{filename_prefix}_rendered.jpg').write_bytes(capture_result.image_rendered)
         directory.joinpath(f'{filename_prefix}_boxes.json').write_text(encode_boxes_message_as_json(capture_result.boxes), encoding='utf-8')
 
     def __display_thread_loop(self) -> None:

@@ -4,18 +4,22 @@
 # Date:     2024-10-22
 
 import numpy
-from PySide6 import QtWidgets, QtGui
+from PySide6 import QtWidgets
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QImage, QPixmap
 from typing import Optional
 from ..desktop_session import Session
 
-def to_qpixmap(frame: numpy.ndarray, desired_width: int) -> QtGui.QPixmap:
-    height, width, channels = frame.shape
-    image = QtGui.QImage(frame.data, width, height, width * channels, QtGui.QImage.Format.Format_BGR888)
-    return QtGui.QPixmap.fromImage(image.scaledToWidth(desired_width))
+def to_qpixmap(frame: bytes, desired_width: int) -> QPixmap:
+    image = QImage()
+    image.loadFromData(frame)
+    return QPixmap.fromImage(image.scaledToWidth(desired_width))
 
-def default_image(desired_width: int) -> QtGui.QPixmap:
-    return to_qpixmap(numpy.zeros((int(desired_width * 0.75), desired_width, 3), numpy.uint8), desired_width)
+def default_qpixmap(width: int) -> QPixmap:
+    shape = (int(width * 0.75), width, 3)
+    frame: numpy.ndarray = numpy.zeros(shape, numpy.uint8)
+    image = QImage(frame.data, shape[1], shape[0], shape[1] * shape[2], QImage.Format.Format_BGR888)
+    return QPixmap.fromImage(image)
 
 class ResultsWidget(QtWidgets.QWidget):
     def __init__(self):
@@ -152,10 +156,10 @@ class ResultsWidget(QtWidgets.QWidget):
         self.__label_required_from_fertilisation_tank.setText(f'{self.__session.water_fertilisation_tank:.2f}')
         self.__label_required_additional_water.setText(f'{self.__session.water_additional / 1000.0:.2f}')
 
-        if self.__session.has_sample:
+        if self.__session.has_sample and self.__session.latest.image_rendered is not None:
             self.__results_display.setPixmap(to_qpixmap(self.__session.latest.image_rendered, 1024))
         else:
-            self.__results_display.setPixmap(default_image(1024))
+            self.__results_display.setPixmap(default_qpixmap(1024))
 
         self.show()
 
