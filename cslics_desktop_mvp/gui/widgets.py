@@ -5,7 +5,7 @@
 
 from PySide6 import QtWidgets
 from PySide6.QtCore import Qt
-from typing import Callable, List, Optional
+from typing import Callable, List, Optional, Tuple
 
 
 class SliderExtended(QtWidgets.QSlider):
@@ -102,3 +102,16 @@ class LineEditExtended(QtWidgets.QLineEdit):
 
     def set_on_end_edit(self, callback: Callable[[str], None]) -> None:
         self.__on_end_edit = callback
+
+class QRow(QtWidgets.QWidget):
+    def __init__(self, contents: List[QtWidgets.QWidget]):
+        super().__init__()
+
+        self.__layout = QtWidgets.QHBoxLayout()
+        margins: Tuple[int, int, int, int] = self.__layout.getContentsMargins()
+        self.__layout.setContentsMargins(0, margins[1], 0, margins[3])
+
+        for widget in contents:
+            self.__layout.addWidget(widget)
+        
+        self.setLayout(self.__layout)

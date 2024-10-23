@@ -81,6 +81,7 @@ class CslicsDesktopClient:
         self.__display_thread = Thread(target=self.__display_thread_loop, name='display_loop')
         
         self.__client_window.register_close_callback(self.__shutdown)
+        self.__client_window.set_on_session_code_changed(self.__on_set_session_code)
         self.__client_window.set_on_capture_callback(self.__trigger)
 
         self.__client_window.light_intensity_slider.set_value(self.__light_intensity)
@@ -89,8 +90,6 @@ class CslicsDesktopClient:
         self.__client_window.camera_focus_slider.set_on_end_edit(self.__on_set_camera_focus)
         
         self.__client_window.model_combobox.set_on_edit(self.__on_set_model)
-
-        self.__client_window.session_code_input.set_on_end_edit(self.__on_set_species_code)
 
     def __connect_to_mqtt(self) -> bool:
         self.__logger.info(f'Connecting to MQTT broker at {self.__options.broker_host}:{self.__options.broker_port}')
@@ -190,7 +189,7 @@ class CslicsDesktopClient:
 
         self.__request_model(value)
 
-    def __on_set_species_code(self, value: str) -> None:
+    def __on_set_session_code(self, value: str) -> None:
         if len(value) == 0:
             return
 

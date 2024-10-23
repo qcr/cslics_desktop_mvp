@@ -3,13 +3,12 @@
 # Author:   Alec Tutin
 # Date:     2024-10-22
 
-import numpy
 from logging import Logger
 from PySide6 import QtWidgets
 from PySide6.QtCore import QRegularExpression
 from PySide6.QtGui import QRegularExpressionValidator
 from typing import Callable, List, Optional
-from .widgets import ComboboxExtended, LineEditExtended, SliderExtended
+from .widgets import ComboboxExtended, LineEditExtended, SliderExtended, QRow
 from .widget_results import default_qpixmap, ResultsWidget, to_qpixmap
 from ..desktop_session import Session
 
@@ -21,6 +20,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.__logger: Logger = logger
         self.__close_callbacks: List[Callable[[], None]] = []
 
+        self.__on_session_code_changed: Optional[Callable[[str], None]] = None
         self.__on_capture_callback: Optional[Callable[[], None]] = None
 
         self.setWindowTitle('CSLICS Desktop MVP')
@@ -55,7 +55,13 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self.__session_code_input = LineEditExtended()
         self.__session_code_input.setValidator(QRegularExpressionValidator(session_code_regex))
-        self.__add_labelled_widget('Session Code', self.__session_code_input)
+
+        self.__session_code_apply_button = QtWidgets.QPushButton('Apply')
+        self.__session_code_apply_button.clicked.connect(self.__on_apply_session_code)
+
+        self.__session_code_row = QRow([self.__session_code_input, self.__session_code_apply_button])
+
+        self.__add_labelled_widget('Session Code', self.__session_code_row)
 
         self.__capture_button = QtWidgets.QPushButton('Capture!')
         self.__capture_button.setEnabled(False)
@@ -86,14 +92,21 @@ class MainWindow(QtWidgets.QMainWindow):
     @property
     def model_combobox(self) -> ComboboxExtended:
         return self.__model_combobox
-    
-    @property
-    def session_code_input(self) -> LineEditExtended:
-        return self.__session_code_input
 
     def __add_labelled_widget(self, label: str, widget: QtWidgets.QWidget) -> None:
         self.__controls_column.addWidget(QtWidgets.QLabel(label))
         self.__controls_column.addWidget(widget)
+
+    def __on_apply_session_code(self) -> None:
+        if self.__on_session_code_changed is None:
+            return
+
+        text: str = self.__session_code_input.text()
+
+        if len(text) == 0:
+            return
+
+        self.__on_session_code_changed(text)
 
     def __on_capture(self) -> None:
         if self.__on_capture_callback is None:
@@ -102,11 +115,14 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self.__on_capture_callback()
 
-    def set_on_capture_callback(self, on_capture: Callable[[], None]) -> None:
-        self.__on_capture_callback = on_capture
+    def set_on_session_code_changed(self, callback: Callable[[str], None]) -> None:
+        self.__on_session_code_changed = callback
 
-    def register_close_callback(self, on_close: Callable[[], None]) -> None:
-        self.__close_callbacks.append(on_close)
+    def set_on_capture_callback(self, callback: Callable[[], None]) -> None:
+        self.__on_capture_callback = callback
+
+    def register_close_callback(self, callback: Callable[[], None]) -> None:
+        self.__close_callbacks.append(callback)
 
     def update_stream_image(self, frame: bytes) -> None:
         self.__stream_display.setPixmap(to_qpixmap(frame, 1024))
