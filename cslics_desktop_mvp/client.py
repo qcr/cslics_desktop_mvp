@@ -3,12 +3,11 @@
 # Author:   Alec Tutin
 # Date:     2024-10-16
 
-import json, logging, numpy, time
+import json, logging, time
 from argparse import ArgumentParser
 from cslics_mqtt import comms
 from cslics_utilities import RendererNeuralResult
 from cslics_utilities.capture_handler import CaptureHandler, CaptureResult, encode_boxes_message_as_json
-from cv2 import imencode, imdecode, IMREAD_COLOR
 from datetime import datetime
 from logging import Logger
 from paho.mqtt.client import Client as MQTTClient, MQTTMessage
@@ -22,7 +21,7 @@ from .desktop_session import Session
 from .gui.app_handler import AppHandler, MainWindow
 
 SOFTWARE_NAME: str = 'cslics_desktop_mvp_client'
-SOFTWARE_VERSION: str = 'v1.2'
+SOFTWARE_VERSION: str = 'v1.3'
 SOFTWARE_TAG: str = f'{SOFTWARE_NAME} {SOFTWARE_VERSION}'
 
 file_timestamp_format: str = '%Y%m%d_%H%M%S'
