@@ -8,9 +8,9 @@ from PySide6 import QtWidgets
 from PySide6.QtCore import QRegularExpression
 from PySide6.QtGui import QRegularExpressionValidator
 from typing import Callable, List, Optional
-from .widgets import ComboboxExtended, LineEditExtended, SliderExtended, QRow
-from .widget_results import default_qpixmap, ResultsWidget, to_qpixmap
-from ..desktop_session import Session
+from .widgets import ComboboxExtended, default_qpixmap, LineEditExtended, SliderExtended, to_qpixmap, QRow
+from .widget_results import ResultsWidget
+from ..session import Session
 
 
 class MainWindow(QtWidgets.QMainWindow):

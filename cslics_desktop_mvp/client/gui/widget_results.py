@@ -3,23 +3,11 @@
 # Author:   Alec Tutin
 # Date:     2024-10-22
 
-import numpy
 from PySide6 import QtWidgets
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QImage, QPixmap
 from typing import Optional
-from ..desktop_session import Session
-
-def to_qpixmap(frame: bytes, desired_width: int) -> QPixmap:
-    image = QImage()
-    image.loadFromData(frame)
-    return QPixmap.fromImage(image.scaledToWidth(desired_width))
-
-def default_qpixmap(width: int) -> QPixmap:
-    shape = (int(width * 0.75), width, 3)
-    frame: numpy.ndarray = numpy.zeros(shape, numpy.uint8)
-    image = QImage(frame.data, shape[1], shape[0], shape[1] * shape[2], QImage.Format.Format_BGR888)
-    return QPixmap.fromImage(image)
+from .widgets import default_qpixmap, to_qpixmap
+from ..session import Session
 
 class ResultsWidget(QtWidgets.QWidget):
     def __init__(self):

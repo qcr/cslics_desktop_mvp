@@ -8,22 +8,19 @@
             "name": "CSLICS Desktop MVP",
             "type": "debugpy",
             "request": "launch",
-            "module": "cslics_desktop_mvp.desktop",
+            "module": "cslics_desktop_mvp.server.desktop",
             "args": [
-                "--models-path",
-                "~/cslics_config/models/"
+                "--models-path", "~/cslics_config/models/"
             ]
         },
         {
             "name": "CSLICS Desktop MVP Client",
             "type": "debugpy",
             "request": "launch",
-            "module": "cslics_desktop_mvp.client",
+            "module": "cslics_desktop_mvp.client.main",
             "args": [
-                "--broker-host",
-                "cslics-desktop.lan",
-                "--output-path",
-                "~/cslics/desktop/"
+                "--broker-host", "192.168.1.169",
+                "--output-path", "~/cslics/desktop/"
             ]
         },
         {

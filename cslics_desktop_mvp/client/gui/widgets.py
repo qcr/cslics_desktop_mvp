@@ -5,8 +5,19 @@
 
 from PySide6 import QtWidgets
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QImage, QPixmap
 from typing import Callable, List, Optional, Tuple
 
+def default_qpixmap(width: int) -> QPixmap:
+    height = int(width * 0.75)
+    channels: int = 3
+    image = QImage(bytes(width * height * channels), width, height, width * channels, QImage.Format.Format_BGR888)
+    return QPixmap.fromImage(image)
+
+def to_qpixmap(frame: bytes, desired_width: int) -> QPixmap:
+    image = QImage()
+    image.loadFromData(frame)
+    return QPixmap.fromImage(image.scaledToWidth(desired_width))
 
 class SliderExtended(QtWidgets.QSlider):
     def __init__(self):
@@ -115,3 +126,11 @@ class QRow(QtWidgets.QWidget):
             self.__layout.addWidget(widget)
         
         self.setLayout(self.__layout)
+
+
+class ImageDisplayInteractable(QtWidgets.QLabel):
+    def __init__(self, width: int, height: int):
+        super().__init__()
+
+        self.setFixedSize(width, height)
+        sel

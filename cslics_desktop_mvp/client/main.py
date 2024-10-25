@@ -16,8 +16,8 @@ from pathlib import Path
 from queue import Empty, Queue
 from threading import Event, Thread
 from typing import Callable, Optional
-from . import comms_desktop
-from .desktop_session import Session
+from .. import comms_desktop
+from .session import Session
 from .gui.app_handler import AppHandler, MainWindow
 
 SOFTWARE_NAME: str = 'cslics_desktop_mvp_client'

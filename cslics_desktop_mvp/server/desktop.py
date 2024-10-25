@@ -5,7 +5,6 @@
 
 import cv2, logging, numpy, signal, time
 from argparse import ArgumentParser
-from cslics_desktop_mvp import comms_desktop
 from cslics_light_rpi.lumen_handler import LumenHandler
 from cslics_mqtt import comms
 from cslics_utilities import ArducamFocuser
@@ -17,6 +16,7 @@ from pathlib import Path
 from queue import Queue
 from threading import Event, Thread
 from typing import Callable, List, Optional
+from .. import comms_desktop
 from .camera_handler import CameraHandler
 from .model_handler import ModelHandler
 
