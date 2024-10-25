@@ -8,7 +8,7 @@ from PySide6 import QtWidgets
 from PySide6.QtCore import QRegularExpression
 from PySide6.QtGui import QRegularExpressionValidator
 from typing import Callable, List, Optional
-from .widgets import ComboboxExtended, default_qpixmap, LineEditExtended, SliderExtended, to_qpixmap, QRow
+from .widgets import ComboboxExtended, ImageDisplay, LineEditExtended, SliderExtended, QRow
 from .widget_results import ResultsWidget
 from ..session import Session
 
@@ -28,8 +28,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.__base_widget = QtWidgets.QWidget()
         self.__layout_base = QtWidgets.QHBoxLayout(self.__base_widget)
         
-        self.__stream_display = QtWidgets.QLabel()
-        self.__stream_display.setPixmap(default_qpixmap(1024))
+        self.__stream_display = ImageDisplay(1024, 768)
         self.__layout_base.addWidget(self.__stream_display)
 
         self.__controls_column_widget = QtWidgets.QWidget()
@@ -92,6 +91,10 @@ class MainWindow(QtWidgets.QMainWindow):
     @property
     def model_combobox(self) -> ComboboxExtended:
         return self.__model_combobox
+    
+    @property
+    def stream_display(self) -> ImageDisplay:
+        return self.__stream_display
 
     def __add_labelled_widget(self, label: str, widget: QtWidgets.QWidget) -> None:
         self.__controls_column.addWidget(QtWidgets.QLabel(label))
@@ -125,7 +128,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.__close_callbacks.append(callback)
 
     def update_stream_image(self, frame: bytes) -> None:
-        self.__stream_display.setPixmap(to_qpixmap(frame, 1024))
+        self.__stream_display.set_image(frame)
 
     def set_session(self, session: Session) -> None:
         self.__capture_button.setEnabled(True)

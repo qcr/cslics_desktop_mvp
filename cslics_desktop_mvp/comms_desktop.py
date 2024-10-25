@@ -3,6 +3,7 @@
 # Author:   Alec Tutin
 # Date:     2024-10-16
 
+import struct
 from cslics_mqtt import comms
 from typing import List, Optional
 
@@ -18,6 +19,9 @@ topic_result_image: str = f'{mqtt_prefix}/{comms.TOPIC_POSTFIX_SCIENCE_DATA}'
 topic_result_boxes: str = f'{mqtt_prefix}/{comms.TOPIC_POSTFIX_BOXES}'
 topic_models_available: str = f'{mqtt_prefix}/available_models'
 topic_model_metadata: str = f'{mqtt_prefix}/loaded_model'
+topic_viewport_size: str = f'{mqtt_prefix}/viewport/size'
+topic_viewport_drag: str = f'{mqtt_prefix}/viewport/drag'
+topic_viewport_zoom: str = f'{mqtt_prefix}/viewport/zoom'
 
 class ModelMetadataMessage:
     def __init__(self, name: str, labels: List[str]):
@@ -95,3 +99,71 @@ class AvailableModelsMessage:
             start = terminator + 1
 
         return AvailableModelsMessage(models)
+
+class ViewportSizeMessage:
+    __FORMAT: str = '<II'
+
+    def __init__(self, width: int, height: int):
+        self.__width: int = width
+        self.__height: int = height
+
+    @property
+    def width(self) -> int:
+        return self.__width
+    
+    @property
+    def height(self) -> int:
+        return self.__height
+    
+    def pack(self) -> bytes:
+        return struct.pack(ViewportSizeMessage.__FORMAT, self.__width, self.__height)
+    
+    def from_buffer(buffer: bytes) -> 'ViewportSizeMessage':
+        return ViewportSizeMessage(*struct.unpack(ViewportSizeMessage.__FORMAT, buffer))
+
+class ViewportDragMessage:
+    __FORMAT: str = '<ff'
+
+    def __init__(self, delta_x: float, delta_y: float):
+        self.__delta_x: float = delta_x
+        self.__delta_y: float = delta_y
+
+    @property
+    def delta_x(self) -> float:
+        return self.__delta_x
+    
+    @property
+    def delta_y(self) -> float:
+        return self.__delta_y
+    
+    def pack(self) -> bytes:
+        return struct.pack(ViewportDragMessage.__FORMAT, self.__delta_x, self.__delta_y)
+    
+    def from_buffer(buffer: bytes) -> 'ViewportDragMessage':
+        return ViewportDragMessage(*struct.unpack(ViewportDragMessage.__FORMAT, buffer))
+
+class ViewportZoomMessage:
+    __FORMAT: str = '<fff'
+
+    def __init__(self, x: float, y: float, delta_z: float):
+        self.__x: float = x
+        self.__y: float = y
+        self.__delta_z: float = delta_z
+
+    @property
+    def x(self) -> float:
+        return self.__x
+    
+    @property
+    def y(self) -> float:
+        return self.__y
+    
+    @property
+    def delta_z(self) -> float:
+        return self.__delta_z
+    
+    def pack(self) -> bytes:
+        return struct.pack(ViewportZoomMessage.__FORMAT, self.__x, self.__y, self.__delta_z)
+    
+    def from_buffer(buffer: bytes) -> 'ViewportZoomMessage':
+        return ViewportZoomMessage(*struct.unpack(ViewportZoomMessage.__FORMAT, buffer))

@@ -21,7 +21,7 @@ from .session import Session
 from .gui.app_handler import AppHandler, MainWindow
 
 SOFTWARE_NAME: str = 'cslics_desktop_mvp_client'
-SOFTWARE_VERSION: str = 'v1.3'
+SOFTWARE_VERSION: str = 'v1.4-alpha'
 SOFTWARE_TAG: str = f'{SOFTWARE_NAME} {SOFTWARE_VERSION}'
 
 file_timestamp_format: str = '%Y%m%d_%H%M%S'
@@ -89,6 +89,10 @@ class CslicsDesktopClient:
         self.__client_window.camera_focus_slider.set_on_end_edit(self.__on_set_camera_focus)
         
         self.__client_window.model_combobox.set_on_edit(self.__on_set_model)
+
+        self.__client_window.stream_display.on_drag_listener = self.__stream_on_drag
+        self.__client_window.stream_display.on_zoom_listener = self.__stream_on_zoom
+        self.__client_window.stream_display.on_viewport_changed_listener = self.__stream_on_viewport_changed
 
     def __connect_to_mqtt(self) -> bool:
         self.__logger.info(f'Connecting to MQTT broker at {self.__options.broker_host}:{self.__options.broker_port}')
@@ -159,6 +163,16 @@ class CslicsDesktopClient:
         boxes: comms.BoxesMessage = comms.BoxesMessage.from_buffer(message.payload)
 
         self.__capture_handler.set_boxes(timestamp, boxes.image_index, boxes)
+
+    def __stream_on_drag(self, delta_x: float, delta_y: float) -> None:
+        self.__client.publish(comms_desktop.topic_viewport_drag, comms_desktop.ViewportDragMessage(delta_x, delta_y).pack(), qos=2)
+
+    def __stream_on_zoom(self, x: float, y: float, scroll: int) -> None:
+        delta_z: float = scroll * (0.05 / 120.0)
+        self.__client.publish(comms_desktop.topic_viewport_zoom, comms_desktop.ViewportZoomMessage(x, y, delta_z).pack(), qos=2)
+
+    def __stream_on_viewport_changed(self, width: int, height: int) -> None:
+        self.__client.publish(comms_desktop.topic_viewport_size, comms_desktop.ViewportSizeMessage(width, height).pack(), qos=2, retain=True)
 
     def __request_model(self, name: str, confidence_threshold: float = 0.5, iou: float = 0.7) -> None:
         self.__client.publish(comms_desktop.topic_config_model, comms.ModelMessage(name, confidence_threshold, iou).pack(), retain=True)

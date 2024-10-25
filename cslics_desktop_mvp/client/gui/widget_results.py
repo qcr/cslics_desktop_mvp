@@ -6,7 +6,7 @@
 from PySide6 import QtWidgets
 from PySide6.QtCore import Qt
 from typing import Optional
-from .widgets import default_qpixmap, to_qpixmap
+from .widgets import ImageDisplay
 from ..session import Session
 
 class ResultsWidget(QtWidgets.QWidget):
@@ -19,7 +19,7 @@ class ResultsWidget(QtWidgets.QWidget):
 
         self.__layout_base = QtWidgets.QHBoxLayout(self)
         
-        self.__results_display = QtWidgets.QLabel()
+        self.__results_display = ImageDisplay(1024, 768)
         self.__layout_base.addWidget(self.__results_display)
 
         self.__right_panel = QtWidgets.QWidget()
@@ -145,9 +145,9 @@ class ResultsWidget(QtWidgets.QWidget):
         self.__label_required_additional_water.setText(f'{self.__session.water_additional / 1000.0:.2f}')
 
         if self.__session.has_sample and self.__session.latest.image_rendered is not None:
-            self.__results_display.setPixmap(to_qpixmap(self.__session.latest.image_rendered, 1024))
+            self.__results_display.set_image(self.__session.latest.image_rendered)
         else:
-            self.__results_display.setPixmap(default_qpixmap(1024))
+            self.__results_display.clear_image()
 
         self.show()
 

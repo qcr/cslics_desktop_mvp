@@ -4,20 +4,18 @@
 # Date:     2024-10-22
 
 from PySide6 import QtWidgets
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QImage, QPixmap
-from typing import Callable, List, Optional, Tuple
+from PySide6.QtCore import QPoint, QSize, Qt
+from PySide6.QtGui import QImage, QMouseEvent, QPixmap, QResizeEvent, QWheelEvent
+from typing import Callable, List, Optional, Tuple, Union
 
-def default_qpixmap(width: int) -> QPixmap:
-    height = int(width * 0.75)
+def default_image(width: int, height: int) -> QImage:
     channels: int = 3
-    image = QImage(bytes(width * height * channels), width, height, width * channels, QImage.Format.Format_BGR888)
-    return QPixmap.fromImage(image)
+    return QImage(bytes(width * height * channels), width, height, width * channels, QImage.Format.Format_BGR888)
 
-def to_qpixmap(frame: bytes, desired_width: int) -> QPixmap:
+def to_qimage(frame: bytes) -> QImage:
     image = QImage()
     image.loadFromData(frame)
-    return QPixmap.fromImage(image.scaledToWidth(desired_width))
+    return image
 
 class SliderExtended(QtWidgets.QSlider):
     def __init__(self):
@@ -128,9 +126,80 @@ class QRow(QtWidgets.QWidget):
         self.setLayout(self.__layout)
 
 
-class ImageDisplayInteractable(QtWidgets.QLabel):
-    def __init__(self, width: int, height: int):
+class ImageDisplay(QtWidgets.QLabel):
+    def __init__(self, min_width: int, min_height: int):
         super().__init__()
 
-        self.setFixedSize(width, height)
-        sel
+        self.__image: Optional[QImage] = None
+        self.__drag_last_position: QPoint = QPoint()
+
+        # width: int, height: int -> None
+        self.on_viewport_changed_listener: Optional[Callable[[int, int], None]] = None
+
+        # delta_x: int, delta_y: int -> None
+        self.on_drag_listener: Optional[Callable[[int, int], None]] = None
+
+        # x: int, y: int, delta_z: int -> None
+        self.on_zoom_listener: Optional[Callable[[int, int, int], None]] = None
+
+        self.setMinimumSize(min_width, min_height)
+        self.redraw()
+    
+    def resizeEvent(self, event: QResizeEvent):
+        if self.on_viewport_changed_listener is not None:
+            size: QSize = event.size()
+            self.on_viewport_changed_listener(size.width(), size.height())
+        else:
+            self.redraw()
+        
+        return super().resizeEvent(event)
+
+    def wheelEvent(self, event: QWheelEvent):
+        if self.on_zoom_listener is not None:
+            delta: int = event.angleDelta().y()
+            position: QPoint = event.position().toPoint()
+
+            self.on_zoom_listener(position.x() / self.width(), position.y() / self.height(), delta)
+
+        return super().wheelEvent(event)
+    
+    def mousePressEvent(self, event: QMouseEvent):
+        self.__drag_last_position = event.position().toPoint()
+        return super().mousePressEvent(event)
+    
+    def mouseReleaseEvent(self, event: QMouseEvent):
+        return super().mouseReleaseEvent(event)
+    
+    def mouseMoveEvent(self, event: QMouseEvent):
+        new_position: QPoint = event.position().toPoint()
+        delta: QPoint = new_position - self.__drag_last_position
+        self.__drag_last_position = new_position
+
+        if self.on_drag_listener is not None:
+            self.on_drag_listener(delta.x() / self.width(), delta.y() / self.height())
+
+        return super().mouseMoveEvent(event)
+
+    def clear_image(self) -> None:
+        self.__image = None
+        self.redraw()
+
+    def set_image(self, data: Union[bytes | QImage]) -> None:
+        if isinstance(data, bytes):
+            self.__image = to_qimage(data)
+        elif isinstance(data, QImage):
+            self.__image = data
+        else:
+            raise TypeError(f'Parameter "data" must be of type bytes or QImage')
+        
+        self.redraw()
+
+    def redraw(self) -> None:
+        image: QImage
+
+        if self.__image is None:
+            image = default_image(self.width(), self.height())
+        else:
+            image = self.__image.scaled(self.width(), self.height())
+            
+        self.setPixmap(QPixmap.fromImageInPlace(image))

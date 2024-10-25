@@ -17,11 +17,11 @@ from queue import Queue
 from threading import Event, Thread
 from typing import Callable, List, Optional
 from .. import comms_desktop
-from .camera_handler import CameraHandler
+from .camera_handler import CameraHandler, ViewportHandler
 from .model_handler import ModelHandler
 
 SOFTWARE_NAME: str = 'cslics_desktop_mvp'
-SOFTWARE_VERSION: str = 'v1.0'
+SOFTWARE_VERSION: str = 'v1.4-alpha'
 SOFTWARE_TAG: str = f'{SOFTWARE_NAME} {SOFTWARE_VERSION}'
 
 i2c_bus: int = 4
@@ -106,6 +106,8 @@ class CslicsDesktopMVP:
         self.__light_intensity_background: float = 0.1
         self.__light_intensity_capture: float = 0.2
 
+        self.__viewport_handler = ViewportHandler(1024, 768)
+
         self.__image_index: int = 0
         self.__light_handler = LumenHandler()
         self.__light_demonstrator = LightDemonstrator(self.__light_handler, self.__light_intensity_background)
@@ -142,6 +144,9 @@ class CslicsDesktopMVP:
         self.__subscribe_topic(comms_desktop.topic_config_light, self.__on_message_configure_light, qos=2)
         self.__subscribe_topic(comms_desktop.topic_config_camera, self.__on_message_configure_camera, qos=2)
         self.__subscribe_topic(comms_desktop.topic_config_model, self.__on_message_configure_model, qos=2)
+        self.__subscribe_topic(comms_desktop.topic_viewport_size, self.__on_message_viewport_size, qos=2)
+        self.__subscribe_topic(comms_desktop.topic_viewport_drag, self.__on_message_viewport_drag, qos=2)
+        self.__subscribe_topic(comms_desktop.topic_viewport_zoom, self.__on_message_viewport_zoom, qos=2)
 
     def __subscribe_topic(self, topic: str, callback: Callable[[MQTTMessage], None], qos: int = 0) -> None:
         self.__client.subscribe(topic, qos=qos)
@@ -185,6 +190,26 @@ class CslicsDesktopMVP:
 
     def __on_message_trigger(self, message: MQTTMessage) -> None:
         self.__processing_thread_queue.put(self.__perform_capture)
+
+    def __on_message_viewport_size(self, message: MQTTMessage) -> None:
+        viewport_message: comms_desktop.ViewportSizeMessage = comms_desktop.ViewportSizeMessage.from_buffer(message.payload)
+        self.__viewport_handler.width = viewport_message.width
+        self.__viewport_handler.height = viewport_message.height
+
+        self.__camera_handler.update_viewport(self.__viewport_handler)
+
+    def __on_message_viewport_drag(self, message: MQTTMessage) -> None:
+        viewport_message: comms_desktop.ViewportDragMessage = comms_desktop.ViewportDragMessage.from_buffer(message.payload)
+        self.__viewport_handler.x -= viewport_message.delta_x
+        self.__viewport_handler.y -= viewport_message.delta_y
+
+        self.__camera_handler.update_viewport(self.__viewport_handler)
+
+    def __on_message_viewport_zoom(self, message: MQTTMessage) -> None:
+        viewport_message: comms_desktop.ViewportZoomMessage = comms_desktop.ViewportZoomMessage.from_buffer(message.payload)
+        self.__viewport_handler.z += viewport_message.delta_z
+
+        self.__camera_handler.update_viewport(self.__viewport_handler)
 
     def __perform_capture(self) -> None:
         self.__light_handler.update(self.__light_intensity_capture)
