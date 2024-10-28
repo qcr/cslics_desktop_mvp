@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+
+# Author:   Alec Tutin
+# Date:     2024-10-25
+
+import math
+from typing import Tuple
+
+def clamp01(value: float) -> float:
+    if value < 0.0:
+        return 0.0
+    
+    if value > 1.0:
+        return 1.0
+    
+    return value
+
+def lerp(t: float, a: float, b: float) -> float:
+    return a + t * (b - a)
+
+
+class Rect:
+    def __init__(self, x_min: int, y_min: int, width: int, height: int):
+        self.x_min: int = x_min
+        self.y_min: int = y_min
+        self.width: int = width
+        self.height: int = height
+
+    @property
+    def x_max(self) -> int:
+        return self.x_min + self.width
+    
+    @property
+    def y_max(self) -> int:
+        return self.y_min + self.height
+    
+    @property
+    def size(self) -> Tuple[int, int]:
+        return (self.width, self.height)
+
+
+class ViewportHandler:
+    def __init__(self, size: Tuple[int, int]):
+        self.width: int = size[0]
+        self.height: int = size[1]
+
+        self.__x: float = 0.5
+        self.__y: float = 0.5
+        self.__z: float = 0.0
+
+    @property
+    def x(self) -> float:
+        return self.__x
+    
+    @x.setter
+    def x(self, value: float) -> None:
+        self.__x = clamp01(value)
+
+    @property
+    def y(self) -> float:
+        return self.__y
+    
+    @y.setter
+    def y(self, value: float) -> None:
+        self.__y = clamp01(value)
+
+    @property
+    def z(self) -> float:
+        return self.__z
+    
+    @z.setter
+    def z(self, value: float) -> None:
+        self.__z = clamp01(value)
+
+    @property
+    def size(self) -> Tuple[int, int]:
+        return (self.width, self.height)
+    
+    @property
+    def is_full_frame(self) -> bool:
+        return self.__z == 0.0
+
+    def to_rect(self, image_width: int, image_height: int) -> Rect:        
+        image_ratio: float = image_height / image_width
+        #viewport_ratio: float = self.height / self.width
+
+        crop_width_f: float = lerp(self.z, image_width, self.width)
+        crop_width: int = math.ceil(crop_width_f)
+        crop_height: int = math.ceil(crop_width_f * image_ratio)
+
+        max_x: int = image_width - crop_width
+        max_y: int = image_height - crop_height
+
+        offset_x: int = int(lerp(self.__x, 0.0, max_x))
+        offset_y: int = int(lerp(self.__y, 0.0, max_y))
+        
+        return Rect(offset_x, offset_y, crop_width, crop_height)

@@ -21,7 +21,7 @@ from .session import Session
 from .gui.app_handler import AppHandler, MainWindow
 
 SOFTWARE_NAME: str = 'cslics_desktop_mvp_client'
-SOFTWARE_VERSION: str = 'v1.4-alpha'
+SOFTWARE_VERSION: str = 'v1.4'
 SOFTWARE_TAG: str = f'{SOFTWARE_NAME} {SOFTWARE_VERSION}'
 
 file_timestamp_format: str = '%Y%m%d_%H%M%S'
@@ -86,7 +86,7 @@ class CslicsDesktopClient:
         self.__client_window.light_intensity_slider.set_value(self.__light_intensity)
         self.__client_window.light_intensity_slider.set_on_edit(self.__on_set_light_intensity)
 
-        self.__client_window.camera_focus_slider.set_on_end_edit(self.__on_set_camera_focus)
+        self.__client_window.camera_focus_slider.set_on_edit(self.__on_set_camera_focus)
         
         self.__client_window.model_combobox.set_on_edit(self.__on_set_model)
 

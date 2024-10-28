@@ -7,71 +7,11 @@ import numpy
 from logging import Logger
 from picamera2 import Picamera2
 from picamera2.encoders import JpegEncoder
+from picamera2.job import Job
 from picamera2.outputs import Output
 from picamera2.request import CompletedRequest
-from typing import Callable, List, Optional
-
-def clamp01(value: float) -> float:
-    if value < 0.0:
-        return 0.0
-    
-    if value > 1.0:
-        return 1.0
-    
-    return value
-
-def lerp(t: float, a: float, b: float) -> float:
-    return a + t * (b - a)
-
-
-class ViewportHandler:
-    def __init__(self, width: int, height: int):
-        self.width: int = width
-        self.height: int = height
-
-        self.__x: float = 0.5
-        self.__y: float = 0.5
-        self.__z: float = 0.0
-
-    @property
-    def x(self) -> float:
-        return self.__x
-    
-    @x.setter
-    def x(self, value: float) -> None:
-        self.__x = clamp01(value)
-
-    @property
-    def y(self) -> float:
-        return self.__y
-    
-    @y.setter
-    def y(self, value: float) -> None:
-        self.__y = clamp01(value)
-
-    @property
-    def z(self) -> float:
-        return self.__z
-    
-    @z.setter
-    def z(self, value: float) -> None:
-        self.__z = clamp01(value)
-
-    def to_rect(self, image_width: int, image_height: int) -> List[int]:        
-        image_ratio: float = image_height / image_width
-        viewport_ratio: float = self.height / self.width
-
-        crop_width_f: float = lerp(self.z, image_width, self.width)
-        crop_width: int = round(crop_width_f)
-        crop_height: int = round(crop_width_f * image_ratio)
-
-        max_x: int = image_width - crop_width
-        max_y: int = image_height - crop_height
-
-        offset_x: int = int(lerp(self.__x, 0.0, max_x))
-        offset_y: int = int(lerp(self.__y, 0.0, max_y))
-        
-        return [offset_x, offset_y, crop_width, crop_height]
+from threading import Event, Thread
+from typing import Callable, Optional, Tuple, Union
 
 
 class CallbackOutput(Output):
@@ -82,59 +22,144 @@ class CallbackOutput(Output):
         self.on_frame_encoded(frame)
 
 
+class RawStreamHandler:
+    def __init__(self, camera: Picamera2, on_frame_stream: Callable[[numpy.ndarray], None]):
+        self.__camera = camera
+        self.__on_frame_stream: Callable[[numpy.ndarray], None] = on_frame_stream
+        self.__running: bool = False
+        self.__thread: Optional[Thread] = None
+        self.__wait_completed_event = Event()
+
+    def __on_capture_ready(self, job: Job) -> None:
+        self.__wait_completed_event.set()
+
+    def __loop(self) -> None:
+        while self.__running:
+            self.__wait_completed_event.clear()
+            job: Job = self.__camera.capture_array(wait=False, signal_function=self.__on_capture_ready)
+            self.__wait_completed_event.wait()
+            
+            try:
+                result: numpy.ndarray = job.get_result(0.0)
+            except Exception as e:
+                # We are probably being asked to shut down the thread...
+                continue
+
+            self.__on_frame_stream(result)
+
+    def start(self) -> None:
+        if self.__running:
+            return
+        
+        self.__running = True
+        self.__thread = Thread(target=self.__loop, name=RawStreamHandler.__name__)
+        self.__thread.start()
+
+    def stop(self) -> None:
+        if not self.__running:
+            return
+        
+        self.__running = False
+        self.__wait_completed_event.set()
+        self.__thread.join()
+        self.__thread = None
+
+
 class CameraHandler:
-    def __init__(self, on_frame_stream: Callable[[bytes], None], logger: Logger):
+    def __init__(self, stream_dimensions: Tuple[int, int], on_frame_stream: Callable[[Union[bytes, numpy.ndarray]], None], logger: Logger):
         self.__logger: Logger = logger.getChild(CameraHandler.__name__)
 
         self.__is_on: bool = False
+        self.__is_streaming: bool = False
 
-        self.__on_frame_encoded: Callable[[bytes], None] = on_frame_stream
+        self.__stream_with_builtin_encoder: bool = True
 
-        self.__camera: Picamera2 = Picamera2()
-        self.__encoder: JpegEncoder = JpegEncoder()
-        self.__encoder.output = CallbackOutput(self.__on_frame_encoded)
+        self.__camera = Picamera2()
+        self.__raw_stream_handler = RawStreamHandler(self.__camera, on_frame_stream)
+        self.__encoder = JpegEncoder()
+        self.__encoder.output = CallbackOutput(on_frame_stream)
 
         # Fetch the maximum size of the image output
         width, height = self.__camera.camera_properties['PixelArraySize']
         self.__sensor_width: int = width
         self.__sensor_height: int = height
 
+        self.__configuration_stream: str
+        self.__stream_dimensions: Tuple[int, int] = (0, 0)
+
+        self.set_stream_dimensions(stream_dimensions)
+
         self.__configuration_still: str = self.__camera.create_still_configuration(main={'size': (width, height)})
-        self.__configuration_stream: str = self.__camera.create_video_configuration(main={'size': (width, height)})
-        self.__streaming_viewport: Optional[List[int]] = None
 
         self.__camera.configure(self.__configuration_stream)
         
         self.__camera.encode_stream_name = 'main'
+
         self.__logger.info('Initialised!')
 
     def __start_streaming(self) -> None:
+        if self.__is_streaming:
+            return
+
         self.__logger.info('Entering streaming mode...')
-        self.__camera.configure(self.__configuration_stream)
-        
-        if self.__streaming_viewport is not None:
-            self.__camera.set_controls({'ScalerCrop': self.__streaming_viewport})
-        
-        self.__camera.start_encoder(self.__encoder)
-        self.__camera.start()
+
+        self.__is_streaming = True
+
+        if self.__stream_with_builtin_encoder:
+            self.__camera.start_encoder(self.__encoder)
+        else:
+            self.__raw_stream_handler.start()
+
+        self.__camera.start(self.__configuration_stream)
 
     def __stop_streaming(self) -> None:
-        self.__logger.info('Stopping streaming...')
-        self.__camera.stop_encoder(self.__encoder)
-        self.__camera.stop()
+        if not self.__is_streaming:
+            return
 
-    def update_viewport(self, viewport_handler: ViewportHandler) -> None:
-        self.__streaming_viewport = viewport_handler.to_rect(self.__sensor_width, self.__sensor_height)
-        self.__camera.set_controls({'ScalerCrop': self.__streaming_viewport})
+        self.__logger.info('Stopping streaming...')
+
+        self.__is_streaming = False
+
+        if self.__stream_with_builtin_encoder:
+            self.__camera.stop_encoder(self.__encoder)
+        else:
+            self.__raw_stream_handler.stop()
+
+        self.__camera.stop()        
+
+    def set_stream_with_builtin_encoder(self, value: bool) -> None:
+        if self.__stream_with_builtin_encoder == value:
+            return
+
+        if self.__is_on:
+            self.__stop_streaming()
+            self.__stream_with_builtin_encoder = value
+            self.__start_streaming()
+        else:
+            self.__stream_with_builtin_encoder = value
+
+    def set_stream_dimensions(self, size: Optional[Tuple[int, int]]) -> None:
+        if size is None:
+            size = (self.__sensor_width, self.__sensor_height)
+
+        if size == self.__stream_dimensions:
+            return
+
+        self.__logger.info(f'Updating streaming dimensions to: {size}')
+
+        self.__stream_dimensions = size
+        self.__configuration_stream = self.__camera.create_video_configuration(main={'size': size, 'format': 'RGB888'})
+
+        if self.__is_on:
+            self.__camera.stop()
+            self.__camera.start(self.__configuration_stream)
 
     def capture_image(self) -> numpy.ndarray:
         self.__logger.info('Taking still capture...')
 
         self.__stop_streaming()
-        
-        self.__camera.configure(self.__configuration_still)
 
-        self.__camera.start()
+        self.__camera.start(self.__configuration_still)
         request: CompletedRequest = self.__camera.capture_request(wait=1.0, flush=True)
         self.__camera.stop()
 

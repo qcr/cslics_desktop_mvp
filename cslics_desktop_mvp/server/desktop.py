@@ -15,13 +15,14 @@ from paho.mqtt.enums import CallbackAPIVersion
 from pathlib import Path
 from queue import Queue
 from threading import Event, Thread
-from typing import Callable, List, Optional
+from typing import Callable, List, Optional, Tuple, Union
 from .. import comms_desktop
-from .camera_handler import CameraHandler, ViewportHandler
+from .camera_handler import CameraHandler
 from .model_handler import ModelHandler
+from .viewport_handler import Rect, ViewportHandler
 
 SOFTWARE_NAME: str = 'cslics_desktop_mvp'
-SOFTWARE_VERSION: str = 'v1.4-alpha'
+SOFTWARE_VERSION: str = 'v1.4'
 SOFTWARE_TAG: str = f'{SOFTWARE_NAME} {SOFTWARE_VERSION}'
 
 i2c_bus: int = 4
@@ -106,13 +107,14 @@ class CslicsDesktopMVP:
         self.__light_intensity_background: float = 0.1
         self.__light_intensity_capture: float = 0.2
 
-        self.__viewport_handler = ViewportHandler(1024, 768)
+        self.__stream_size: Tuple[int, int] = (1024, 768)
+        self.__viewport_handler = ViewportHandler(self.__stream_size)
 
         self.__image_index: int = 0
         self.__light_handler = LumenHandler()
         self.__light_demonstrator = LightDemonstrator(self.__light_handler, self.__light_intensity_background)
         self.__model_handler = ModelHandler(options.models_path, logger)
-        self.__camera_handler = CameraHandler(self.__publish_stream, logger)
+        self.__camera_handler = CameraHandler((self.__viewport_handler.size), self.__publish_stream, logger)
         self.__focuser = ArducamFocuser(i2c_bus)
 
         self.__processing_thread_queue = Queue[Callable[[], None]]()
@@ -152,8 +154,28 @@ class CslicsDesktopMVP:
         self.__client.subscribe(topic, qos=qos)
         self.__client.message_callback_add(topic, lambda client, user_data, message: callback(message))
     
-    def __publish_stream(self, encoded_frame: bytes) -> None:
-        self.__client.publish(comms_desktop.topic_stream, encoded_frame)
+    def __publish_stream(self, frame: Union[bytes, numpy.ndarray]) -> None:
+        if isinstance(frame, bytes):
+            self.__client.publish(comms_desktop.topic_stream, frame)
+
+            return
+        
+        viewport_size: Tuple[int, int] = self.__viewport_handler.size
+
+        height, width, _ = frame.shape
+        rect: Rect = self.__viewport_handler.to_rect(width, height)
+        result: numpy.ndarray = frame[rect.y_min : rect.y_max, rect.x_min : rect.x_max, :]
+
+        if viewport_size != rect.size:
+            result = cv2.resize(result, (viewport_size[1], viewport_size[0]))
+
+        success, encoded = cv2.imencode('.jpg', result)
+
+        if not success:
+            self.__logger.warning('Unable to encode image!')
+            return
+
+        self.__client.publish(comms_desktop.topic_stream, encoded.tobytes())
 
     def __on_message_client_connected(self, message: MQTTMessage) -> None:
         connected: bool = comms.unpack_bool_message(message.payload)
@@ -195,21 +217,25 @@ class CslicsDesktopMVP:
         viewport_message: comms_desktop.ViewportSizeMessage = comms_desktop.ViewportSizeMessage.from_buffer(message.payload)
         self.__viewport_handler.width = viewport_message.width
         self.__viewport_handler.height = viewport_message.height
-
-        self.__camera_handler.update_viewport(self.__viewport_handler)
+        
+        self.__camera_handler.set_stream_dimensions(self.__viewport_handler.size)
 
     def __on_message_viewport_drag(self, message: MQTTMessage) -> None:
         viewport_message: comms_desktop.ViewportDragMessage = comms_desktop.ViewportDragMessage.from_buffer(message.payload)
         self.__viewport_handler.x -= viewport_message.delta_x
         self.__viewport_handler.y -= viewport_message.delta_y
 
-        self.__camera_handler.update_viewport(self.__viewport_handler)
-
     def __on_message_viewport_zoom(self, message: MQTTMessage) -> None:
         viewport_message: comms_desktop.ViewportZoomMessage = comms_desktop.ViewportZoomMessage.from_buffer(message.payload)
         self.__viewport_handler.z += viewport_message.delta_z
 
-        self.__camera_handler.update_viewport(self.__viewport_handler)
+        post_processing_required: bool = not self.__viewport_handler.is_full_frame
+        self.__camera_handler.set_stream_with_builtin_encoder(not post_processing_required)
+
+        if post_processing_required:
+            self.__camera_handler.set_stream_dimensions(None)
+        else:
+            self.__camera_handler.set_stream_dimensions(self.__stream_size)
 
     def __perform_capture(self) -> None:
         self.__light_handler.update(self.__light_intensity_capture)
@@ -286,8 +312,9 @@ class CslicsDesktopMVP:
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.DEBUG)
+    logging.basicConfig()
     logger: Logger = logging.getLogger(SOFTWARE_NAME)
+    logger.setLevel(logging.DEBUG)
 
     logger.info(f'Starting {SOFTWARE_TAG}')
 
