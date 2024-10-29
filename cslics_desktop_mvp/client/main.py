@@ -13,6 +13,7 @@ from logging import Logger
 from paho.mqtt.client import Client as MQTTClient, MQTTMessage
 from paho.mqtt.enums import CallbackAPIVersion
 from pathlib import Path
+from PySide6.QtCore import QSettings
 from queue import Empty, Queue
 from threading import Event, Thread
 from typing import Callable, Optional
@@ -21,7 +22,7 @@ from .session import Session
 from .gui.app_handler import AppHandler, MainWindow
 
 SOFTWARE_NAME: str = 'cslics_desktop_mvp_client'
-SOFTWARE_VERSION: str = 'v1.4'
+SOFTWARE_VERSION: str = 'v1.5'
 SOFTWARE_TAG: str = f'{SOFTWARE_NAME} {SOFTWARE_VERSION}'
 
 file_timestamp_format: str = '%Y%m%d_%H%M%S'
@@ -56,6 +57,9 @@ class Options:
 
 
 class CslicsDesktopClient:
+    __store_camera_focus: str = 'camera_focus'
+    __store_light_intensity: str = 'light_intensity'
+
     def __init__(self, options: Options, app: MainWindow, logger: Logger):
         self.__logger: Logger = logger.getChild(CslicsDesktopClient.__name__)
         self.__options: Options = options
@@ -67,8 +71,10 @@ class CslicsDesktopClient:
         self.__available_models: Optional[comms_desktop.AvailableModelsMessage] = None
         self.__model_metadata: Optional[comms_desktop.ModelMetadataMessage] = None
 
-        self.__camera_configuration = comms.CameraSettings(0, 128, True, 128, True)
-        self.__light_intensity = int(0.2 * 255)
+        self.__settings: QSettings = app.settings
+        camera_focus: int = self.__settings.value(CslicsDesktopClient.__store_camera_focus, 0, int)
+        self.__camera_configuration = comms.CameraSettings(camera_focus, 128, True, 128, True)
+        self.__light_intensity = self.__settings.value(CslicsDesktopClient.__store_light_intensity, int(0.2 * 255), int)
 
         self.__session: Optional[Session] = None
 
@@ -85,8 +91,11 @@ class CslicsDesktopClient:
 
         self.__client_window.light_intensity_slider.set_value(self.__light_intensity)
         self.__client_window.light_intensity_slider.set_on_edit(self.__on_set_light_intensity)
+        self.__client_window.light_intensity_slider.set_on_end_edit(self.__on_store_light_intensity)
 
+        self.__client_window.camera_focus_slider.set_value(camera_focus)
         self.__client_window.camera_focus_slider.set_on_edit(self.__on_set_camera_focus)
+        self.__client_window.camera_focus_slider.set_on_end_edit(self.__on_store_camera_focus)
         
         self.__client_window.model_combobox.set_on_edit(self.__on_set_model)
 
@@ -123,6 +132,13 @@ class CslicsDesktopClient:
     def __subscribe_topic(self, topic: str, callback: Callable[[MQTTMessage], None], qos: int = 0) -> None:
         self.__client.subscribe(topic, qos=qos)
         self.__client.message_callback_add(topic, lambda client, user_data, message: callback(message))
+
+    def __send_configuration(self) -> None:
+        intensity: int = self.__client_window.light_intensity_slider.value()
+        self.__on_set_light_intensity(intensity)
+
+        focus: int = self.__client_window.camera_focus_slider.value()
+        self.__on_set_camera_focus(focus)
 
     def __on_message_stream(self, message: MQTTMessage) -> None:
         self.__display_thread_queue.put(lambda: self.__client_window.update_stream_image(message.payload))
@@ -185,6 +201,9 @@ class CslicsDesktopClient:
         
         self.__client.publish(comms_desktop.topic_config_light, comms.lite.LightConfiguration(value).pack(), retain=True)
 
+    def __on_store_light_intensity(self, value: int) -> None:
+        self.__settings.setValue(CslicsDesktopClient.__store_light_intensity, value)
+
     def __on_set_camera_focus(self, value: int) -> None:
         self.__camera_configuration = comms.CameraSettings(
             value,
@@ -195,6 +214,9 @@ class CslicsDesktopClient:
         )
         
         self.__client.publish(comms_desktop.topic_config_camera, self.__camera_configuration.pack(), retain=True)
+
+    def __on_store_camera_focus(self, value: int) -> None:
+        self.__settings.setValue(CslicsDesktopClient.__store_camera_focus, value)
 
     def __on_set_model(self, value: str) -> None:
         if self.__model_metadata is not None and self.__model_metadata.name is value:
@@ -283,6 +305,7 @@ class CslicsDesktopClient:
         self.__display_thread.start()
 
         connected: bool = self.__connect_to_mqtt()
+        self.__send_configuration()
 
         if not connected:
             raise Exception('Unable to establish a connection to the MQTT broker!')

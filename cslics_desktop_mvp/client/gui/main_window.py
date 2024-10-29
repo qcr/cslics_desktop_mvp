@@ -5,7 +5,7 @@
 
 from logging import Logger
 from PySide6 import QtWidgets
-from PySide6.QtCore import QRegularExpression
+from PySide6.QtCore import QRegularExpression, QSettings
 from PySide6.QtGui import QRegularExpressionValidator
 from typing import Callable, List, Optional
 from .widgets import ComboboxExtended, ImageDisplay, LineEditExtended, SliderExtended, QRow
@@ -18,6 +18,7 @@ class MainWindow(QtWidgets.QMainWindow):
         super().__init__()
 
         self.__logger: Logger = logger
+
         self.__close_callbacks: List[Callable[[], None]] = []
 
         self.__on_session_code_changed: Optional[Callable[[str], None]] = None
@@ -79,6 +80,10 @@ class MainWindow(QtWidgets.QMainWindow):
                 self.__logger.exception(e)
 
         super().closeEvent(event)
+    
+    @property
+    def settings(self) -> QSettings:
+        return QSettings()
 
     @property
     def light_intensity_slider(self) -> SliderExtended:

@@ -22,7 +22,7 @@ from .model_handler import ModelHandler
 from .viewport_handler import Rect, ViewportHandler
 
 SOFTWARE_NAME: str = 'cslics_desktop_mvp'
-SOFTWARE_VERSION: str = 'v1.4'
+SOFTWARE_VERSION: str = 'v1.5'
 SOFTWARE_TAG: str = f'{SOFTWARE_NAME} {SOFTWARE_VERSION}'
 
 i2c_bus: int = 4
