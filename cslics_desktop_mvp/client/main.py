@@ -291,8 +291,9 @@ class CslicsDesktopClient:
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.DEBUG)
+    logging.basicConfig()
     logger: Logger = logging.getLogger(SOFTWARE_NAME)
+    logger.setLevel(logging.DEBUG)
 
     logger.info(f'Starting {SOFTWARE_TAG}')
 
