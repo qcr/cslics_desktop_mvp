@@ -14,7 +14,7 @@ from ..session import Session
 
 
 class MainWindow(QtWidgets.QMainWindow):
-    def __init__(self, logger: Logger):
+    def __init__(self, window_name: str, logger: Logger):
         super().__init__()
 
         self.__logger: Logger = logger
@@ -24,7 +24,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.__on_session_code_changed: Optional[Callable[[str], None]] = None
         self.__on_capture_callback: Optional[Callable[[], None]] = None
 
-        self.setWindowTitle('CSLICS Desktop MVP')
+        self.setWindowTitle(window_name)
 
         self.__base_widget = QtWidgets.QWidget()
         self.__layout_base = QtWidgets.QHBoxLayout(self.__base_widget)
@@ -70,7 +70,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self.setCentralWidget(self.__base_widget)
 
-        self.__results_window = ResultsWidget()
+        self.__results_window = ResultsWidget(window_name)
 
     def closeEvent(self, event) -> None:        
         for callback in self.__close_callbacks:

@@ -9,14 +9,14 @@ from PySide6.QtCore import QCoreApplication
 from .main_window import MainWindow
 
 class AppHandler:
-    def __init__(self, logger: Logger):
+    def __init__(self, version: str, logger: Logger):
         self.__app = QtWidgets.QApplication()
 
         QCoreApplication.setOrganizationDomain('QUT')
         QCoreApplication.setOrganizationDomain('qut.edu.au')
         QCoreApplication.setApplicationName('CSLICS Desktop MVP')
 
-        self.__main_window = MainWindow(logger)
+        self.__main_window = MainWindow(f'CSLICS Desktop MVP - {version}', logger)
         self.__main_window.register_close_callback(self.close)
         self.__main_window.show()
 

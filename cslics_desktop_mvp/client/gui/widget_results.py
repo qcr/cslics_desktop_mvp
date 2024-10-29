@@ -10,12 +10,12 @@ from .widgets import ImageDisplay
 from ..session import Session
 
 class ResultsWidget(QtWidgets.QWidget):
-    def __init__(self):
+    def __init__(self, window_name: str):
         super().__init__()
 
         self.__session: Optional[Session] = None
 
-        self.setWindowTitle('CSLICS Desktop MVP - Results')
+        self.setWindowTitle(f'{window_name} - Results')
 
         self.__layout_base = QtWidgets.QHBoxLayout(self)
         

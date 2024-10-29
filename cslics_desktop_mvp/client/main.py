@@ -322,7 +322,7 @@ def main() -> None:
 
     options: Options = Options()
 
-    app = AppHandler(logger)
+    app = AppHandler(SOFTWARE_VERSION, logger)
 
     client = CslicsDesktopClient(options, app.main_window, logger)
     client.start()
