@@ -3,7 +3,7 @@
 # Author:   Alec Tutin
 # Date:     2024-10-15
 
-import cv2, logging, numpy, signal, time
+import cv2, logging, math, numpy, signal, time
 from argparse import ArgumentParser
 from cslics_light_rpi.lumen_handler import LumenHandler
 from cslics_mqtt import comms
@@ -222,8 +222,33 @@ class CslicsDesktopMVP:
 
     def __on_message_viewport_drag(self, message: MQTTMessage) -> None:
         viewport_message: comms_desktop.ViewportDragMessage = comms_desktop.ViewportDragMessage.from_buffer(message.payload)
-        self.__viewport_handler.x -= viewport_message.delta_x
-        self.__viewport_handler.y -= viewport_message.delta_y
+
+        sensor_size: Tuple[int, int] = self.__camera_handler.sensor_size
+        crop_size: Tuple[float, float] = self.__viewport_handler.crop_size(sensor_size)
+        remainder_size: Tuple[int, int] = (
+            sensor_size[0] - math.ceil(crop_size[0]),
+            sensor_size[1] - math.ceil(crop_size[1])
+        )
+
+        delta_viewport: Tuple[float, float] = viewport_message.delta
+
+        delta_pixels: Tuple[float, float] = (
+            delta_viewport[0] * crop_size[0],
+            delta_viewport[1] * crop_size[1]
+        )
+
+        update_multiplier: Tuple[float, float] = (
+            (1.0 / remainder_size[0]) if remainder_size[0] > 0.0 else 0.0,
+            (1.0 / remainder_size[1]) if remainder_size[1] > 0.0 else 0.0
+        )
+
+        delta_update: Tuple[float, float] = (
+            delta_pixels[0] * update_multiplier[0],
+            delta_pixels[1] * update_multiplier[1]
+        )
+
+        self.__viewport_handler.x -= delta_update[0]
+        self.__viewport_handler.y -= delta_update[1]
 
     def __on_message_viewport_zoom(self, message: MQTTMessage) -> None:
         viewport_message: comms_desktop.ViewportZoomMessage = comms_desktop.ViewportZoomMessage.from_buffer(message.payload)

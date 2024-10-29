@@ -136,11 +136,11 @@ class ImageDisplay(QtWidgets.QLabel):
         # width: int, height: int -> None
         self.on_viewport_changed_listener: Optional[Callable[[int, int], None]] = None
 
-        # delta_x: int, delta_y: int -> None
-        self.on_drag_listener: Optional[Callable[[int, int], None]] = None
+        # delta_x: float, delta_y: float -> None
+        self.on_drag_listener: Optional[Callable[[float, float], None]] = None
 
-        # x: int, y: int, delta_z: int -> None
-        self.on_zoom_listener: Optional[Callable[[int, int, int], None]] = None
+        # x: float, y: float, delta_z: int -> None
+        self.on_zoom_listener: Optional[Callable[[float, float, int], None]] = None
 
         self.setMinimumSize(min_width, min_height)
         self.redraw()

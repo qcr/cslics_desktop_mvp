@@ -97,6 +97,10 @@ class CameraHandler:
 
         self.__logger.info('Initialised!')
 
+    @property
+    def sensor_size(self) -> Tuple[int, int]:
+        return (self.__sensor_width, self.__sensor_height)
+
     def __start_streaming(self) -> None:
         if self.__is_streaming:
             return

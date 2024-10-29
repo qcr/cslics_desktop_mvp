@@ -95,3 +95,22 @@ class ViewportHandler:
         offset_y: int = int(lerp(self.__y, 0.0, max_y))
         
         return Rect(offset_x, offset_y, crop_width, crop_height)
+    
+    def crop_size(self, image_size: Tuple[int, int]) -> Tuple[float, float]:
+        return (
+            lerp(self.z, image_size[0], self.width),
+            lerp(self.z, image_size[1], self.height)
+        )
+    
+    def scale_pan(self, pan_view_space_normalised: Tuple[int, int], image_size: Tuple[int, int]) -> Tuple[float, float]:
+        view_size: Tuple[float, float] = (
+            lerp(self.z, image_size[0], self.width),
+            lerp(self.z, image_size[1], self.height)
+        )
+
+        pan_image_space_normalised: Tuple[float, float] = (
+            (pan_view_space_normalised[0] * view_size[0]) / image_size[0],
+            (pan_view_space_normalised[1] * view_size[1]) / image_size[0]
+        )
+
+        return pan_image_space_normalised

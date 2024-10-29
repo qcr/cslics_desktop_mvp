@@ -5,7 +5,7 @@
 
 import struct
 from cslics_mqtt import comms
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 mqtt_prefix: str = 'cslics_desktop'
 
@@ -135,6 +135,10 @@ class ViewportDragMessage:
     @property
     def delta_y(self) -> float:
         return self.__delta_y
+    
+    @property
+    def delta(self) -> Tuple[float, float]:
+        return (self.__delta_x, self.__delta_y)
     
     def pack(self) -> bytes:
         return struct.pack(ViewportDragMessage.__FORMAT, self.__delta_x, self.__delta_y)
