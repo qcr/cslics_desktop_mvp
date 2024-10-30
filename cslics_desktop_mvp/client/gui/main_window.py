@@ -39,6 +39,12 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self.__layout_base.addWidget(self.__controls_column_widget)
 
+        self.__about_button = QtWidgets.QPushButton('About')
+        self.__about_button.clicked.connect(self.__on_about)
+        self.__controls_column.addWidget(self.__about_button)
+
+        self.__controls_column.addSpacing(10)
+
         self.__light_intensity_slider = SliderExtended()
         self.__add_labelled_widget('Light Intensity', self.__light_intensity_slider)
 
@@ -101,6 +107,20 @@ class MainWindow(QtWidgets.QMainWindow):
     @property
     def stream_display(self) -> ImageDisplay:
         return self.__stream_display
+    
+    def __on_about(self) -> None:
+        window_title: str = f'{self.windowTitle()} - About'
+
+        text: str = '\
+Developed for the Australian Institute of Marine Science (AIMS)\n\
+by the Queensland University of Technology (QUT)\n\
+Robotics and Autonomous Systems Group (RaAS-G)\n\
+\n\
+Developer(s):\n\
+Alec Tutin - a.tutin@qut.edu.au\
+'
+
+        QtWidgets.QMessageBox.about(self, window_title, text)
 
     def __add_labelled_widget(self, label: str, widget: QtWidgets.QWidget) -> None:
         self.__controls_column.addWidget(QtWidgets.QLabel(label))
