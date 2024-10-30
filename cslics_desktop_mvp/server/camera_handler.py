@@ -10,7 +10,7 @@ from picamera2.encoders import JpegEncoder
 from picamera2.job import Job
 from picamera2.outputs import Output
 from picamera2.request import CompletedRequest
-from threading import Event, Thread
+from threading import Event, Lock, Thread
 from typing import Callable, Optional, Tuple, Union
 
 
@@ -92,8 +92,8 @@ class CameraHandler:
         self.__configuration_still: str = self.__camera.create_still_configuration(main={'size': (width, height)})
 
         self.__camera.configure(self.__configuration_stream)
-        
-        self.__camera.encode_stream_name = 'main'
+
+        self.__control_lock = Lock()
 
         self.__logger.info('Initialised!')
 
@@ -109,7 +109,8 @@ class CameraHandler:
 
         self.__is_streaming = True
 
-        if self.__stream_with_builtin_encoder:
+        if self.__stream_with_builtin_encoder:    
+            self.__camera.encode_stream_name = 'main'
             self.__camera.start_encoder(self.__encoder)
         else:
             self.__raw_stream_handler.start()
@@ -135,12 +136,15 @@ class CameraHandler:
         if self.__stream_with_builtin_encoder == value:
             return
 
-        if self.__is_on:
+        if not self.__is_on:
+            self.__stream_with_builtin_encoder = value
+
+            return
+        
+        with self.__control_lock:
             self.__stop_streaming()
             self.__stream_with_builtin_encoder = value
             self.__start_streaming()
-        else:
-            self.__stream_with_builtin_encoder = value
 
     def set_stream_dimensions(self, size: Optional[Tuple[int, int]]) -> None:
         if size is None:
@@ -154,23 +158,27 @@ class CameraHandler:
         self.__stream_dimensions = size
         self.__configuration_stream = self.__camera.create_video_configuration(main={'size': size, 'format': 'RGB888'})
 
-        if self.__is_on:
+        if not self.__is_on:
+            return
+        
+        with self.__control_lock:
             self.__camera.stop()
             self.__camera.start(self.__configuration_stream)
 
     def capture_image(self) -> numpy.ndarray:
         self.__logger.info('Taking still capture...')
 
-        self.__stop_streaming()
+        with self.__control_lock:
+            self.__stop_streaming()
 
-        self.__camera.start(self.__configuration_still)
-        request: CompletedRequest = self.__camera.capture_request(wait=1.0, flush=True)
-        self.__camera.stop()
+            self.__camera.start(self.__configuration_still)
+            request: CompletedRequest = self.__camera.capture_request(wait=1.0, flush=True)
+            self.__camera.stop()
 
-        frame: numpy.ndarray = request.make_array('main')
-        request.release()
+            frame: numpy.ndarray = request.make_array('main')
+            request.release()
 
-        self.__start_streaming()
+            self.__start_streaming()
         
         return frame
     
@@ -178,18 +186,22 @@ class CameraHandler:
         if self.__is_on:
             return
         
-        self.__is_on = True
-        self.__start_streaming()
+        with self.__control_lock:
+            self.__is_on = True
+            self.__start_streaming()
 
     def stop(self) -> None:
         if not self.__is_on:
             return
         
-        self.__is_on = False
-        self.__stop_streaming()
+        with self.__control_lock:
+            self.__is_on = False
+            self.__stop_streaming()
 
     def close(self) -> None:
         self.stop()
         
         self.__logger.info('Closing camera and releasing resources...')
-        self.__camera.close()
+
+        with self.__control_lock:
+            self.__camera.close()
