@@ -30,18 +30,15 @@ file_timestamp_format: str = '%Y%m%d_%H%M%S'
 class Options:
     __broker_host: str = 'cslics-desktop.local'
     __broker_port: int = 1883
-    __output_path: Path
 
     def __init__(self):
         parser = ArgumentParser(SOFTWARE_TAG, description='Host for the Minimum Viable Product of CSLICS Desktop')
         parser.add_argument('-b', '--broker-host', metavar='host', default=self.__broker_host, help='URI for the MQTT broker host')
         parser.add_argument('-p', '--broker-port', metavar='port', default=self.__broker_port, type=int, help='Port for the MQTT broker host')
-        parser.add_argument('-o', '--output-path', required=True, metavar='/path/to/output/directory/', help='Path to directory used to store output')
         args = parser.parse_args()
 
         self.__broker_host = args.broker_host
         self.__broker_port = args.broker_port
-        self.__output_path = Path(args.output_path)
     
     @property
     def broker_host(self) -> str:
@@ -50,13 +47,10 @@ class Options:
     @property
     def broker_port(self) -> int:
         return self.__broker_port
-    
-    @property
-    def output_path(self) -> Path:
-        return self.__output_path
 
 
 class CslicsDesktopClient:
+    __store_output_path: str = 'output_path'
     __store_camera_focus: str = 'camera_focus'
     __store_light_intensity: str = 'light_intensity'
 
@@ -72,6 +66,15 @@ class CslicsDesktopClient:
         self.__model_metadata: Optional[comms_desktop.ModelMetadataMessage] = None
 
         self.__settings: QSettings = app.settings
+        stored_path: Optional[str] = self.__settings.value(CslicsDesktopClient.__store_output_path, None, str)
+        self.__output_path: Optional[Path]
+
+        if len(stored_path) == 0:
+            self.__output_path = None
+        else:
+            self.__output_path = Path(stored_path).absolute()
+            self.__client_window.set_output_directory(str(self.__output_path))
+
         camera_focus: int = self.__settings.value(CslicsDesktopClient.__store_camera_focus, 0, int)
         self.__camera_configuration = comms.CameraSettings(camera_focus, 128, True, 128, True)
         self.__light_intensity = self.__settings.value(CslicsDesktopClient.__store_light_intensity, int(0.2 * 255), int)
@@ -88,6 +91,7 @@ class CslicsDesktopClient:
         self.__client_window.register_close_callback(self.__shutdown)
         self.__client_window.set_on_session_code_changed(self.__on_set_session_code)
         self.__client_window.set_on_capture_callback(self.__trigger)
+        self.__client_window.set_on_output_directory_changed(self.__on_output_directory_changed)
 
         self.__client_window.light_intensity_slider.set_value(self.__light_intensity)
         self.__client_window.light_intensity_slider.set_on_edit(self.__on_set_light_intensity)
@@ -101,7 +105,7 @@ class CslicsDesktopClient:
 
         self.__client_window.stream_display.on_drag_listener = self.__stream_on_drag
         self.__client_window.stream_display.on_zoom_listener = self.__stream_on_zoom
-        self.__client_window.stream_display.on_viewport_changed_listener = self.__stream_on_viewport_changed
+        #self.__client_window.stream_display.on_viewport_changed_listener = self.__stream_on_viewport_changed
 
     def __connect_to_mqtt(self) -> bool:
         self.__logger.info(f'Connecting to MQTT broker at {self.__options.broker_host}:{self.__options.broker_port}')
@@ -230,23 +234,30 @@ class CslicsDesktopClient:
 
         self.__request_model(value)
 
+    def __on_output_directory_changed(self, value: str) -> None:
+        self.__output_path = Path(value).absolute()
+        self.__settings.setValue(CslicsDesktopClient.__store_output_path, str(self.__output_path))
+
     def __on_set_session_code(self, value: str) -> None:
         if len(value) == 0:
             return
 
         if self.__session is not None and self.__session.code != value:
-            self.__finalise_session()
+            self.__write_session_result()
 
         self.__session = Session(value)
         self.__client_window.set_session(self.__session)
 
     def __get_directory_for_session(self) -> Path:
-        directory: Path = self.__options.output_path.joinpath(self.__session.code)
+        if self.__output_path is None:
+            raise Exception('Output path not set!')
+
+        directory: Path = self.__output_path.joinpath(self.__session.code)
         directory.mkdir(parents=True, exist_ok=True)
 
         return directory
 
-    def __finalise_session(self) -> None:
+    def __write_session_result(self) -> None:
         if self.__session is None or not self.__session.has_sample:
             return
 
@@ -285,6 +296,8 @@ class CslicsDesktopClient:
         directory.joinpath(f'{filename_prefix}_rendered.jpg').write_bytes(capture_result.image_rendered)
         directory.joinpath(f'{filename_prefix}_boxes.json').write_text(encode_boxes_message_as_json(capture_result.boxes), encoding='utf-8')
 
+        self.__write_session_result()
+
     def __display_thread_loop(self) -> None:
         while self.__running:
             job: Optional[Callable[[], None]] = None
@@ -298,7 +311,7 @@ class CslicsDesktopClient:
                 job()
 
     def __shutdown(self) -> None:
-        self.__finalise_session()
+        self.__write_session_result()
 
         self.__client.publish(comms_desktop.topic_client_connected, comms.pack_bool_message(False), retain=True)
 
