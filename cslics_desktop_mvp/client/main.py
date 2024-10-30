@@ -123,6 +123,7 @@ class CslicsDesktopClient:
         return connected
     
     def __subscribe(self) -> None:
+        self.__subscribe_topic(comms_desktop.topic_service_state, self.__on_message_service_state, qos=2)
         self.__subscribe_topic(comms_desktop.topic_stream, self.__on_message_stream, qos=1)
         self.__subscribe_topic(comms_desktop.topic_models_available, self.__on_message_models_available, qos=2)
         self.__subscribe_topic(comms_desktop.topic_model_metadata, self.__on_message_model_metadata, qos=2)
@@ -139,6 +140,11 @@ class CslicsDesktopClient:
 
         focus: int = self.__client_window.camera_focus_slider.value()
         self.__on_set_camera_focus(focus)
+
+    def __on_message_service_state(self, message: MQTTMessage) -> None:
+        state = comms_desktop.ServiceState(int(message.payload))
+        capture_available: bool = state == comms_desktop.ServiceState.STREAMING
+        self.__display_thread_queue.put(lambda: self.__client_window.set_capture_ready(capture_available))
 
     def __on_message_stream(self, message: MQTTMessage) -> None:
         self.__display_thread_queue.put(lambda: self.__client_window.update_stream_image(message.payload))

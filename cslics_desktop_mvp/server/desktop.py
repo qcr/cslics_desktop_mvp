@@ -104,6 +104,8 @@ class CslicsDesktopMVP:
         self.__shutdown_event = Event()
         self.__running: bool = True
 
+        self.__state: comms_desktop.ServiceState = comms_desktop.ServiceState.UNINITIALISED
+
         self.__light_intensity_background: float = 0.1
         self.__light_intensity_capture: float = 0.2
 
@@ -177,6 +179,13 @@ class CslicsDesktopMVP:
 
         self.__client.publish(comms_desktop.topic_stream, encoded.tobytes())
 
+    def __update_state(self, state: comms_desktop.ServiceState):
+        if state == self.__state:
+            return
+        
+        self.__state = state
+        self.__client.publish(comms_desktop.topic_service_state, state.value, qos=2, retain=True)
+
     def __on_message_client_connected(self, message: MQTTMessage) -> None:
         connected: bool = comms.unpack_bool_message(message.payload)
 
@@ -211,6 +220,10 @@ class CslicsDesktopMVP:
         self.__processing_thread_queue.put(lambda message=self.__model_message: self.__load_model(message))
 
     def __on_message_trigger(self, message: MQTTMessage) -> None:
+        if self.__state == comms_desktop.ServiceState.CAPTURING:
+            return
+        
+        self.__update_state(comms_desktop.ServiceState.CAPTURING)
         self.__processing_thread_queue.put(self.__perform_capture)
 
     def __on_message_viewport_size(self, message: MQTTMessage) -> None:
@@ -294,6 +307,8 @@ class CslicsDesktopMVP:
         self.__client.publish(comms_desktop.topic_result_boxes, boxes_message.pack(), qos=2)
 
         self.__image_index += 1
+
+        self.__update_state(comms_desktop.ServiceState.STREAMING)
         
     def __load_model(self, message: comms.ModelMessage) -> None:
         model_loaded: bool = self.__model_handler.try_load_model(message.name)
@@ -325,6 +340,8 @@ class CslicsDesktopMVP:
         
         message = comms_desktop.AvailableModelsMessage(self.__model_handler.get_available_models())
         self.__client.publish(comms_desktop.topic_models_available, message.pack(), retain=True)
+
+        self.__update_state(comms_desktop.ServiceState.STREAMING)
         
         self.__shutdown_event.wait()
     

@@ -5,11 +5,13 @@
 
 import struct
 from cslics_mqtt import comms
+from enum import Enum
 from typing import List, Optional, Tuple
 
 mqtt_prefix: str = 'cslics_desktop'
 
 topic_client_connected: str = f'{mqtt_prefix}/client_connected'
+topic_service_state: str = f'{mqtt_prefix}/state'
 topic_stream: str = f'{mqtt_prefix}/{comms.TOPIC_POSTFIX_THUMBNAIL}'
 topic_trigger: str = f'{mqtt_prefix}/{comms.TOPIC_POSTFIX_TRIGGER}'
 topic_config_light: str = f'{mqtt_prefix}/{comms.TOPIC_POSTFIX_LIGHT_CONFIG}'
@@ -22,6 +24,11 @@ topic_model_metadata: str = f'{mqtt_prefix}/loaded_model'
 topic_viewport_size: str = f'{mqtt_prefix}/viewport/size'
 topic_viewport_drag: str = f'{mqtt_prefix}/viewport/drag'
 topic_viewport_zoom: str = f'{mqtt_prefix}/viewport/zoom'
+
+class ServiceState(Enum):
+    UNINITIALISED = 0
+    STREAMING = 1
+    CAPTURING = 2
 
 class ModelMetadataMessage:
     def __init__(self, name: str, labels: List[str]):

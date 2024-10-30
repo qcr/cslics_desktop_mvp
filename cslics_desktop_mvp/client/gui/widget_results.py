@@ -98,6 +98,10 @@ class ResultsWidget(QtWidgets.QWidget):
         self.__button_clear.clicked.connect(self.__clear_results)
         self.__right_panel_layout.addWidget(self.__button_clear)
 
+    @property
+    def has_session(self) -> bool:
+        return self.__session is not None
+
     def closeEvent(self, event) -> None:
         event.ignore()
         self.hide()

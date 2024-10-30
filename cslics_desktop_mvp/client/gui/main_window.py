@@ -63,6 +63,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self.__add_labelled_widget('Session Code', self.__session_code_row)
 
+        self.__capture_ready: bool = False
         self.__capture_button = QtWidgets.QPushButton('Capture!')
         self.__capture_button.setEnabled(False)
         self.__capture_button.clicked.connect(self.__on_capture)
@@ -123,6 +124,9 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self.__on_capture_callback()
 
+    def __update_capture_enabled(self) -> None:
+        self.__capture_button.setEnabled(self.__capture_ready and self.__results_window.has_session)
+
     def set_on_session_code_changed(self, callback: Callable[[str], None]) -> None:
         self.__on_session_code_changed = callback
 
@@ -136,5 +140,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self.__stream_display.set_image(frame)
 
     def set_session(self, session: Session) -> None:
-        self.__capture_button.setEnabled(True)
         self.__results_window.set_session(session)
+        self.__update_capture_enabled()
+
+    def set_capture_ready(self, value: bool) -> None:
+        self.__capture_ready = value
+        self.__update_capture_enabled()
