@@ -19,7 +19,7 @@
             "request": "launch",
             "module": "cslics_desktop_mvp.client.main",
             "args": [
-                "--broker-host", "192.168.1.169",
+                "--broker-host", "192.168.1.20",
             ]
         },
         {
