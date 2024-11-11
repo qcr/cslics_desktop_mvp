@@ -22,7 +22,7 @@ from .model_handler import ModelHandler
 from .viewport_handler import Rect, ViewportHandler
 
 SOFTWARE_NAME: str = 'cslics_desktop_mvp'
-SOFTWARE_VERSION: str = 'v1.6'
+SOFTWARE_VERSION: str = 'v1.8'
 SOFTWARE_TAG: str = f'{SOFTWARE_NAME} {SOFTWARE_VERSION}'
 
 i2c_bus: int = 4
@@ -112,7 +112,6 @@ class CslicsDesktopMVP:
         self.__stream_size: Tuple[int, int] = (1024, 768)
         self.__viewport_handler = ViewportHandler(self.__stream_size)
 
-        self.__image_index: int = 0
         self.__light_handler = LumenHandler()
         self.__light_demonstrator = LightDemonstrator(self.__light_handler, self.__light_intensity_background)
         self.__model_handler = ModelHandler(options.models_path, logger)
@@ -292,21 +291,17 @@ class CslicsDesktopMVP:
             self.__logger.exception(e)
             return
         
-        boxes_message = comms.BoxesMessage(self.__image_index, 0.0, boxes)
         frame_rgb: numpy.ndarray = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-
         success, encoded = cv2.imencode('.jpg', frame_rgb)
 
         if not success:
             self.__logger.warning('Unable to encode image!')
             return
 
-        image_message: bytes = comms.pack_image(self.__image_index, encoded.tobytes())
+        label_count: int = len(self.__model_handler.get_model_labels())
 
-        self.__client.publish(comms_desktop.topic_result_image, image_message, qos=2)
-        self.__client.publish(comms_desktop.topic_result_boxes, boxes_message.pack(), qos=2)
-
-        self.__image_index += 1
+        message = comms.ResultMessage(encoded.tobytes(), 0.0, label_count, boxes)
+        self.__client.publish(comms_desktop.topic_result, message.pack(), qos=2)
 
         self.__update_state(comms_desktop.ServiceState.STREAMING)
         

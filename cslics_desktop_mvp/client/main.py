@@ -7,7 +7,7 @@ import json, logging, time
 from argparse import ArgumentParser
 from cslics_mqtt import comms
 from cslics_utilities import RendererNeuralResult
-from cslics_utilities.capture_handler import CaptureHandler, CaptureResult, encode_boxes_message_as_json
+from cslics_utilities.capture_handler import CaptureHandler, CaptureResult, encode_results_message_as_json
 from datetime import datetime
 from logging import Logger
 from paho.mqtt.client import Client as MQTTClient, MQTTMessage
@@ -22,7 +22,7 @@ from .session import Session
 from .gui.app_handler import AppHandler, MainWindow
 
 SOFTWARE_NAME: str = 'cslics_desktop_mvp_client'
-SOFTWARE_VERSION: str = 'v1.6'
+SOFTWARE_VERSION: str = 'v1.8'
 SOFTWARE_TAG: str = f'{SOFTWARE_NAME} {SOFTWARE_VERSION}'
 
 file_timestamp_format: str = '%Y%m%d_%H%M%S'
@@ -131,8 +131,7 @@ class CslicsDesktopClient:
         self.__subscribe_topic(comms_desktop.topic_stream, self.__on_message_stream, qos=1)
         self.__subscribe_topic(comms_desktop.topic_models_available, self.__on_message_models_available, qos=2)
         self.__subscribe_topic(comms_desktop.topic_model_metadata, self.__on_message_model_metadata, qos=2)
-        self.__subscribe_topic(comms_desktop.topic_result_image, self.__on_message_result_image, qos=2)
-        self.__subscribe_topic(comms_desktop.topic_result_boxes, self.__on_message_result_boxes, qos=2)
+        self.__subscribe_topic(comms_desktop.topic_result, self.__on_message_result, qos=2)
 
     def __subscribe_topic(self, topic: str, callback: Callable[[MQTTMessage], None], qos: int = 0) -> None:
         self.__client.subscribe(topic, qos=qos)
@@ -172,23 +171,16 @@ class CslicsDesktopClient:
         self.__logger.info(f'Model "{self.__model_metadata.name}" loaded!')
         self.__capture_handler.set_renderer(RendererNeuralResult(self.__model_metadata.labels, self.__logger.parent, colour_timestamp=(0, 0, 0)))
 
-    def __on_message_result_image(self, message: MQTTMessage) -> None:
-        timestamp: datetime = datetime.now()
-
-        success, image_index, data = comms.try_parse_image_payload(message.payload)
-
-        if not success:
-            self.__logger.error('Unable to unpack image!')
-            return
-        
-        self.__capture_handler.set_image(timestamp, image_index, data)
-
-    def __on_message_result_boxes(self, message: MQTTMessage) -> None:
+    def __on_message_result(self, message: MQTTMessage) -> None:
         timestamp: str = datetime.now()
 
-        boxes: comms.BoxesMessage = comms.BoxesMessage.from_buffer(message.payload)
+        try:
+            result: comms.ResultMessage = comms.ResultMessage.from_buffer(message.payload)
+        except:
+            self.__logger.error(f'Unable to decode {comms.ResultMessage.__name__} message!')
+            return
 
-        self.__capture_handler.set_boxes(timestamp, boxes.image_index, boxes)
+        self.__capture_handler.on_data(result, timestamp)
 
     def __stream_on_drag(self, delta_x: float, delta_y: float) -> None:
         self.__client.publish(comms_desktop.topic_viewport_drag, comms_desktop.ViewportDragMessage(delta_x, delta_y).pack(), qos=2)
@@ -294,7 +286,7 @@ class CslicsDesktopClient:
 
         directory.joinpath(f'{filename_prefix}_clean.jpg').write_bytes(capture_result.image_clean)
         directory.joinpath(f'{filename_prefix}_rendered.jpg').write_bytes(capture_result.image_rendered)
-        directory.joinpath(f'{filename_prefix}_boxes.json').write_text(encode_boxes_message_as_json(capture_result.boxes), encoding='utf-8')
+        directory.joinpath(f'{filename_prefix}_boxes.json').write_text(encode_results_message_as_json(capture_result.message), encoding='utf-8')
 
         self.__write_session_result()
 
