@@ -20,8 +20,12 @@ class Session:
         self.__volume_target: float = 500000.0
 
         self.__total_counted: int = 0
-        self.__total_alive: int = 0
+        self.__total_fertilised: int = 0
         self.__fertilisation_ratio: float = 0.0
+        self.__total_eggs: int = 0
+        self.__egg_ratio: float = 0.0
+        self.__total_damaged: int = 0
+        self.__damaged_ratio: float = 0.0
         self.__corals_per_ml_measured: float = 0.0
         self.__water_fertilisation_tank: float = 0.0
 
@@ -77,8 +81,24 @@ class Session:
         return self.__total_counted
     
     @property
-    def total_alive(self) -> int:
-        return self.__total_alive
+    def total_damaged(self) -> int:
+        return self.__total_damaged
+    
+    @property
+    def damaged_ratio(self) -> float:
+        return self.__damaged_ratio
+    
+    @property
+    def total_eggs(self) -> int:
+        return self.__total_eggs
+    
+    @property
+    def egg_ratio(self) -> float:
+        return self.__egg_ratio
+    
+    @property
+    def total_fertilised(self) -> int:
+        return self.__total_fertilised
     
     @property
     def fertilisation_ratio(self) -> float:
@@ -101,15 +121,21 @@ class Session:
         return self.__volume_target - self.__water_fertilisation_tank
     
     def __update_result_calculations(self) -> None:
-        self.__total_counted: int = 0
-        self.__total_alive: int = 0
+        self.__total_counted = 0
+        self.__total_damaged = 0
+        self.__total_eggs = 0
+        self.__total_fertilised = 0
 
         for result in self.__results:
             self.__total_counted += result.counted
-            self.__total_alive += result.alive
+            self.__total_damaged += result.damaged
+            self.__total_eggs += result.eggs
+            self.__total_fertilised += result.fertilised
 
-        self.__fertilisation_ratio = self.__total_alive / self.__total_counted if self.__total_counted > 0 else 0.0
-        self.__corals_per_ml_measured = self.__total_alive / self.volume_imaged if self.volume_imaged > 0.0 else 0.0
+        self.__damaged_ratio = self.__total_damaged / self.__total_counted if self.__total_counted > 0 else 0.0
+        self.__egg_ratio = self.__total_eggs / self.__total_counted if self.__total_counted > 0 else 0.0
+        self.__fertilisation_ratio = self.__total_fertilised / self.__total_counted if self.__total_counted > 0 else 0.0
+        self.__corals_per_ml_measured = self.__total_counted / self.volume_imaged if self.volume_imaged > 0.0 else 0.0
         self.__water_fertilisation_tank = (self.corals_per_ml_target * self.__volume_target) / self.__corals_per_ml_measured if self.__corals_per_ml_measured > 0.0 else 0.0
 
     def __on_data_updated(self) -> None:

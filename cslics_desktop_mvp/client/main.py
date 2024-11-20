@@ -262,11 +262,15 @@ class CslicsDesktopClient:
         stocking_results['well_volume'] = self.__session.volume_imaging
         stocking_results['rearing_tank_volume'] = self.__session.volume_target
         stocking_results['total_counted'] = self.__session.total_counted
-        stocking_results['total_alive'] = self.__session.total_alive
+        stocking_results['total_damaged'] = self.__session.total_damaged
+        stocking_results['damaged_ratio'] = self.__session.damaged_ratio
+        stocking_results['total_eggs'] = self.__session.total_eggs
+        stocking_results['egg_ratio'] = self.__session.egg_ratio
+        stocking_results['total_fertilised'] = self.__session.total_fertilised
         stocking_results['fertilisation_ratio'] = self.__session.fertilisation_ratio
         stocking_results['corals_per_ml_measured'] = self.__session.corals_per_ml_measured
-        stocking_results['required_fertilisation_tank_water_ml'] = self.__session.water_fertilisation_tank
-        stocking_results['required_additional_water_ml'] = self.__session.water_additional
+        stocking_results['required_fertilisation_tank_water_litres'] = self.__session.water_fertilisation_tank / 1000.0
+        stocking_results['required_additional_water_litres'] = self.__session.water_additional / 1000.0
 
         self.__logger.info(f'Writing session results to {results_path}...')
         results_path.write_text(json.dumps(stocking_results))

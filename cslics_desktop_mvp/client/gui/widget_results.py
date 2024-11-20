@@ -80,10 +80,13 @@ class ResultsWidget(QtWidgets.QWidget):
         self.__label_session = self.__add_labelled_output('Session')
         self.__label_sample_count = self.__add_labelled_output('No. of Samples')
         self.__label_coral_total = self.__add_labelled_output('Total Corals')
-        self.__label_fluid_volume_imaged = self.__add_labelled_output('Fluid Volume Imaged')
-        self.__label_corals_per_ml = self.__add_labelled_output('Corals per mL')
-        self.__label_fertilisation_ratio = self.__add_labelled_output('Fertilisation Ratio')
-        self.__label_required_from_fertilisation_tank = self.__add_labelled_output('Volume from Fert Tank (mL)')
+        self.__label_fertilisation_count = self.__add_labelled_output('Fertilised Count')
+        self.__label_fertilisation_ratio = self.__add_labelled_output('Fertilisation Ratio (%)')
+        self.__label_damaged_count = self.__add_labelled_output('Damaged Count')
+        self.__label_damaged_ratio = self.__add_labelled_output('Damaged Ratio (%)')
+        self.__label_fluid_volume_imaged = self.__add_labelled_output('Fluid Volume Imaged (mL)')
+        self.__label_corals_per_ml = self.__add_labelled_output('Imaged Corals per mL')
+        self.__label_required_from_fertilisation_tank = self.__add_labelled_output('Volume from Fert Tank (L)')
         self.__label_required_additional_water = self.__add_labelled_output('Additional Water (L)')
 
         # Button to remove last sample from count
@@ -142,11 +145,19 @@ class ResultsWidget(QtWidgets.QWidget):
 
         self.__label_sample_count.setText(f'{self.__session.sample_count}')
         self.__label_coral_total.setText(f'{self.__session.total_counted}')
+        self.__label_fertilisation_count.setText(f'{self.__session.total_fertilised}')
+        self.__label_fertilisation_ratio.setText(f'{self.__session.fertilisation_ratio * 100.0:.2f}')
+        self.__label_damaged_count.setText(f'{self.__session.total_damaged}')
+        self.__label_damaged_ratio.setText(f'{self.__session.damaged_ratio * 100.0:.2f}')
         self.__label_fluid_volume_imaged.setText(f'{self.__session.volume_imaged:.2f}')
         self.__label_corals_per_ml.setText(f'{self.__session.corals_per_ml_measured:.2f}')
-        self.__label_fertilisation_ratio.setText(f'{self.__session.fertilisation_ratio:.2f}')
-        self.__label_required_from_fertilisation_tank.setText(f'{self.__session.water_fertilisation_tank:.2f}')
-        self.__label_required_additional_water.setText(f'{self.__session.water_additional / 1000.0:.2f}')
+
+        if self.__session.water_fertilisation_tank <= self.__session.volume_target:
+            self.__label_required_from_fertilisation_tank.setText(f'{self.__session.water_fertilisation_tank / 1000.0:.3f}')
+            self.__label_required_additional_water.setText(f'{self.__session.water_additional / 1000.0:.3f}')
+        else:
+            self.__label_required_from_fertilisation_tank.setText('')
+            self.__label_required_additional_water.setText('Density too low!')
 
         if self.__session.has_sample and self.__session.latest.image_rendered is not None:
             self.__results_display.set_image(self.__session.latest.image_rendered)
