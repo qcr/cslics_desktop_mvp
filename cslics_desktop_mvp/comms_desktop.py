@@ -8,7 +8,7 @@ from cslics_mqtt import comms
 from enum import Enum
 from typing import List, Optional, Tuple
 
-version: str = 'v1.9'
+version: str = 'v1.10'
 mqtt_prefix: str = 'cslics_desktop'
 
 topic_client_connected: str = f'{mqtt_prefix}/client_connected'
@@ -29,6 +29,7 @@ class ServiceState(Enum):
     UNINITIALISED = 0
     STREAMING = 1
     CAPTURING = 2
+
 
 class ModelMetadataMessage:
     def __init__(self, name: str, labels: List[str]):
@@ -73,6 +74,7 @@ class ModelMetadataMessage:
 
         return ModelMetadataMessage(name, labels)
 
+
 class AvailableModelsMessage:
     def __init__(self, models: List[str]):
         self.__models: List[str] = models
@@ -107,6 +109,7 @@ class AvailableModelsMessage:
 
         return AvailableModelsMessage(models)
 
+
 class ViewportSizeMessage:
     __FORMAT: str = '<II'
 
@@ -125,8 +128,10 @@ class ViewportSizeMessage:
     def pack(self) -> bytes:
         return struct.pack(ViewportSizeMessage.__FORMAT, self.__width, self.__height)
     
+    @staticmethod
     def from_buffer(buffer: bytes) -> 'ViewportSizeMessage':
         return ViewportSizeMessage(*struct.unpack(ViewportSizeMessage.__FORMAT, buffer))
+
 
 class ViewportDragMessage:
     __FORMAT: str = '<ff'
@@ -150,8 +155,10 @@ class ViewportDragMessage:
     def pack(self) -> bytes:
         return struct.pack(ViewportDragMessage.__FORMAT, self.__delta_x, self.__delta_y)
     
+    @staticmethod
     def from_buffer(buffer: bytes) -> 'ViewportDragMessage':
         return ViewportDragMessage(*struct.unpack(ViewportDragMessage.__FORMAT, buffer))
+
 
 class ViewportZoomMessage:
     __FORMAT: str = '<fff'
@@ -176,5 +183,6 @@ class ViewportZoomMessage:
     def pack(self) -> bytes:
         return struct.pack(ViewportZoomMessage.__FORMAT, self.__x, self.__y, self.__delta_z)
     
+    @staticmethod
     def from_buffer(buffer: bytes) -> 'ViewportZoomMessage':
         return ViewportZoomMessage(*struct.unpack(ViewportZoomMessage.__FORMAT, buffer))

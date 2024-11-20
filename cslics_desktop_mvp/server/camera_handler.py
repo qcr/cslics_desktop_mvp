@@ -101,7 +101,7 @@ class CameraHandler:
     def sensor_size(self) -> Tuple[int, int]:
         return (self.__sensor_width, self.__sensor_height)
 
-    def __start_streaming(self) -> None:
+    def __start_streaming(self, start_camera: bool = True) -> None:
         if self.__is_streaming:
             return
 
@@ -115,9 +115,10 @@ class CameraHandler:
         else:
             self.__raw_stream_handler.start()
 
-        self.__camera.start(self.__configuration_stream)
+        if start_camera:
+            self.__camera.start(self.__configuration_stream)
 
-    def __stop_streaming(self) -> None:
+    def __stop_streaming(self, stop_camera: bool = True) -> None:
         if not self.__is_streaming:
             return
 
@@ -130,7 +131,8 @@ class CameraHandler:
         else:
             self.__raw_stream_handler.stop()
 
-        self.__camera.stop()        
+        if stop_camera:
+            self.__camera.stop()        
 
     def set_stream_with_builtin_encoder(self, value: bool) -> None:
         if self.__stream_with_builtin_encoder == value:
@@ -167,21 +169,28 @@ class CameraHandler:
 
     def capture_image(self) -> numpy.ndarray:
         self.__logger.info('Taking still capture...')
+        attempts: int = 0
 
         with self.__control_lock:
-            self.__stop_streaming()
+            self.__stop_streaming(stop_camera=False)
 
-            self.__camera.start(self.__configuration_still)
-            request: CompletedRequest = self.__camera.capture_request(wait=1.0, flush=True)
-            self.__camera.stop()
+            # There is a bug in the camera library which can occasionally cause an illegal access during deallocation of memory. Allow a number of attempts.
+            while attempts < 9:
+                try:
+                    result: numpy.ndarray = self.__camera.switch_mode_and_capture_array(self.__configuration_still, wait=10.0, delay=1)
 
-            frame: numpy.ndarray = request.make_array('main')
-            request.release()
+                    if attempts != 0:
+                        self.__logger.warning(f'Image captured after {attempts + 1} attempts.')
 
-            self.__start_streaming()
+                    self.__start_streaming(start_camera=False)
+
+                    return result 
+                except Exception as e:
+                    self.__logger.exception(e)
+                    attempts += 1
         
-        return frame
-    
+        raise Exception(f'Unable to capture image after {attempts} attempts!')
+
     def start(self) -> None:
         if self.__is_on:
             return
