@@ -7,7 +7,7 @@ import json, logging, time
 from argparse import ArgumentParser
 from cslics_mqtt import comms
 from cslics_utilities import RendererNeuralResult
-from cslics_utilities.capture_handler import CaptureHandler, CaptureResult, encode_results_message_as_json
+from cslics_utilities.capture_handler import CaptureHandler, CaptureResult, encode_boxes_as_json
 from datetime import datetime
 from logging import Logger
 from paho.mqtt.client import Client as MQTTClient, MQTTMessage
@@ -22,7 +22,7 @@ from .session import Session
 from .gui.app_handler import AppHandler, MainWindow
 
 SOFTWARE_NAME: str = 'cslics_desktop_mvp_client'
-SOFTWARE_VERSION: str = 'v1.8'
+SOFTWARE_VERSION: str = comms_desktop.version
 SOFTWARE_TAG: str = f'{SOFTWARE_NAME} {SOFTWARE_VERSION}'
 
 file_timestamp_format: str = '%Y%m%d_%H%M%S'
@@ -286,7 +286,7 @@ class CslicsDesktopClient:
 
         directory.joinpath(f'{filename_prefix}_clean.jpg').write_bytes(capture_result.image_clean)
         directory.joinpath(f'{filename_prefix}_rendered.jpg').write_bytes(capture_result.image_rendered)
-        directory.joinpath(f'{filename_prefix}_boxes.json').write_text(encode_results_message_as_json(capture_result.message), encoding='utf-8')
+        directory.joinpath(f'{filename_prefix}_boxes.json').write_text(encode_boxes_as_json(capture_result.boxes), encoding='utf-8')
 
         self.__write_session_result()
 
