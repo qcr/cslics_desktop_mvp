@@ -9,7 +9,6 @@ from picamera2 import Picamera2
 from picamera2.encoders import JpegEncoder
 from picamera2.job import Job
 from picamera2.outputs import Output
-from picamera2.request import CompletedRequest
 from threading import Event, Lock, Thread
 from typing import Callable, Optional, Tuple, Union
 
@@ -172,16 +171,20 @@ class CameraHandler:
         attempts: int = 0
 
         with self.__control_lock:
+            # Stop the streaming to prevent failed images leaking out to the encoder
             self.__stop_streaming(stop_camera=False)
 
             # There is a bug in the camera library which can occasionally cause an illegal access during deallocation of memory. Allow a number of attempts.
             while attempts < 9:
                 try:
+                    # The delay=1 parameter causes the system to skip the first frame it captures after the configuration change.
+                    # This is included to prevent issues where some sensors were often producing a terrible image immediately following a configuration change.
                     result: numpy.ndarray = self.__camera.switch_mode_and_capture_array(self.__configuration_still, wait=10.0, delay=1)
 
                     if attempts != 0:
                         self.__logger.warning(f'Image captured after {attempts + 1} attempts.')
 
+                    # Start the stream again
                     self.__start_streaming(start_camera=False)
 
                     return result 
