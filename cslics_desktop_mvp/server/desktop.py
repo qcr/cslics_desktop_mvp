@@ -210,13 +210,13 @@ class CslicsDesktopMVP:
 
     def __on_message_configure_model(self, message: MQTTMessage) -> None:
         try:
-            self.__model_message = comms.ModelMessage.from_buffer(message.payload)
+            model_message = comms.ModelMessage.from_buffer(message.payload)
         except Exception as e:
             self.__logger.exception(e)
 
             return
         
-        self.__processing_thread_queue.put(lambda message=self.__model_message: self.__load_model(message))
+        self.__processing_thread_queue.put(lambda message=model_message: self.__load_model(message))
 
     def __on_message_trigger(self, message: MQTTMessage) -> None:
         if self.__state == comms_desktop.ServiceState.CAPTURING:
@@ -306,17 +306,17 @@ class CslicsDesktopMVP:
         self.__update_state(comms_desktop.ServiceState.STREAMING)
         
     def __load_model(self, message: comms.ModelMessage) -> None:
-        model_loaded: bool = self.__model_handler.try_load_model(message.name)
-
-        if not model_loaded:
-            raise Exception(f'Unable to load model with name: {message.name}')
+        try:
+            model_loaded: bool = self.__model_handler.load_model(message.name)
+        except Exception as e:
+            self.__logger.exception(e)
+            return
 
         self.__model_handler.update_settings(message.confidence_threshold, message.iou)
 
-        message = comms_desktop.ModelMetadataMessage(message.name, self.__model_handler.get_model_labels())
-        self.__client.publish(comms_desktop.topic_model_metadata, message.pack(), retain=True)
-
-        self.__model_message = None
+        if model_loaded:
+            message = comms_desktop.ModelMetadataMessage(message.name, self.__model_handler.get_model_labels())
+            self.__client.publish(comms_desktop.topic_model_metadata, message.pack(), retain=True)
 
     def __processing_thread_loop(self) -> None:
         while self.__running:

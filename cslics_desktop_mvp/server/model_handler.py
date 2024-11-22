@@ -15,6 +15,7 @@ class ModelHandler:
     def __init__(self, models_path: Path, logger: Logger, *, conf: float = 0.25, iou: float = 0.7):
         self.__logger: Logger = logger.getChild(ModelHandler.__name__)
         self.__models_path: Path = models_path
+        self.__model_name: Optional[str] = None
         self.__model: Optional[YOLO] = None
         self.__model_size: Optional[int] = None
         self.__is_fused: bool = False
@@ -64,7 +65,10 @@ class ModelHandler:
         self.__conf = conf
         self.__iou = iou
 
-    def try_load_model(self, name: str) -> bool:
+    def load_model(self, name: str) -> bool:
+        if self.__model_name == name:
+            return False
+
         to_load: Optional[Path] = None
 
         for model_file in self.__models_path.glob('*.pt'):
@@ -75,11 +79,12 @@ class ModelHandler:
             break
 
         if to_load is None:
-            return False
+            raise FileNotFoundError(f'No model in "{self.__models_path}" with name "{name}.pt"!')
         
         self.__is_fused = False
         self.__model = YOLO(to_load)
         self.__model_size = self.__model.overrides['imgsz']
+        self.__model_name = name
 
         return True
 
