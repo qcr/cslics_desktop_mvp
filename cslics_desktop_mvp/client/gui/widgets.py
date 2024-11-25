@@ -130,6 +130,8 @@ class ImageDisplay(QtWidgets.QLabel):
     def __init__(self, min_width: int, min_height: int):
         super().__init__()
 
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
         self.__image: Optional[QImage] = None
         self.__drag_last_position: QPoint = QPoint()
 
@@ -200,6 +202,6 @@ class ImageDisplay(QtWidgets.QLabel):
         if self.__image is None:
             image = default_image(self.width(), self.height())
         else:
-            image = self.__image.scaled(self.width(), self.height())
+            image = self.__image.scaled(self.width(), self.height(), Qt.AspectRatioMode.KeepAspectRatio)
             
         self.setPixmap(QPixmap.fromImageInPlace(image))

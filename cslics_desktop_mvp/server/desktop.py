@@ -168,7 +168,14 @@ class CslicsDesktopMVP:
         result: numpy.ndarray = frame[rect.y_min : rect.y_max, rect.x_min : rect.x_max, :]
 
         if viewport_size != rect.size:
-            result = cv2.resize(result, (viewport_size[1], viewport_size[0]))
+            rescale_size: Tuple[int, int]
+
+            if viewport_size[1] > viewport_size[0]:
+                rescale_size = (viewport_size[0], int(viewport_size[0] * (rect.height / rect.width)))
+            else:
+                rescale_size = (int(viewport_size[1] * (rect.width / rect.height)), viewport_size[1])
+
+            result = cv2.resize(result, rescale_size)
 
         success, encoded = cv2.imencode('.jpg', result)
 
@@ -229,8 +236,6 @@ class CslicsDesktopMVP:
         viewport_message: comms_desktop.ViewportSizeMessage = comms_desktop.ViewportSizeMessage.from_buffer(message.payload)
         self.__viewport_handler.width = viewport_message.width
         self.__viewport_handler.height = viewport_message.height
-        
-        self.__camera_handler.set_stream_dimensions(self.__viewport_handler.size)
 
     def __on_message_viewport_drag(self, message: MQTTMessage) -> None:
         viewport_message: comms_desktop.ViewportDragMessage = comms_desktop.ViewportDragMessage.from_buffer(message.payload)

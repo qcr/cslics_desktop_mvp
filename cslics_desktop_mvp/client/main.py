@@ -105,7 +105,7 @@ class CslicsDesktopClient:
 
         self.__client_window.stream_display.on_drag_listener = self.__stream_on_drag
         self.__client_window.stream_display.on_zoom_listener = self.__stream_on_zoom
-        #self.__client_window.stream_display.on_viewport_changed_listener = self.__stream_on_viewport_changed
+        self.__client_window.stream_display.on_viewport_changed_listener = self.__stream_on_viewport_changed
 
     def __connect_to_mqtt(self) -> bool:
         self.__logger.info(f'Connecting to MQTT broker at {self.__options.broker_host}:{self.__options.broker_port}')
