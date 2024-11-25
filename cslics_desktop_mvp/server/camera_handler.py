@@ -83,12 +83,12 @@ class CameraHandler:
         self.__sensor_width: int = width
         self.__sensor_height: int = height
 
-        self.__configuration_stream: str
+        self.__configuration_stream: dict
         self.__stream_dimensions: Tuple[int, int] = (0, 0)
 
         self.set_stream_dimensions(stream_dimensions)
 
-        self.__configuration_still: str = self.__camera.create_still_configuration(main={'size': (width, height)})
+        self.__configuration_still: dict = self.__camera.create_still_configuration(main={'size': (width, height)})
 
         self.__camera.configure(self.__configuration_stream)
 
