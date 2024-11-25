@@ -4,12 +4,89 @@
 # Date:     2024-10-22
 
 from PySide6 import QtWidgets
-from PySide6.QtCore import Qt
-from typing import Optional
-from .widgets import ImageDisplay
-from ..session import Session
+from PySide6.QtCore import Qt, Signal, Slot
+from typing import Callable, List, Optional
+from .widgets import ImageDisplay, QHLine
+from ..session import CaptureResult, Session
+
+class ResultInspectorRow(QtWidgets.QWidget):
+    def __init__(self, name: str, value: int, value_changed_callback: Callable[[str, int], None]):
+        super().__init__()
+
+        self.__name: str = name
+        self.__value_changed_callback: Callable[[int], None] = value_changed_callback
+
+        self.__layout = QtWidgets.QHBoxLayout(self)
+        self.__layout.setContentsMargins(0, 0, 0, 0)
+
+        self.__label = QtWidgets.QLabel(name)
+        self.__layout.addWidget(self.__label)
+
+        self.__input = QtWidgets.QSpinBox()
+        self.__input.setMinimum(0)
+        self.__input.setMaximum(1000)
+        self.__input.setValue(value)
+        self.__input.valueChanged.connect(self.__on_value_changed)
+        self.__layout.addWidget(self.__input)
+
+    @property
+    def name(self) -> str:
+        return self.__name
+
+    @Slot(int)
+    def __on_value_changed(self, value: int) -> None:
+        self.__value_changed_callback(self.__name, value)
+
+
+class ResultInspector(QtWidgets.QWidget):
+    def __init__(self):
+        super().__init__()
+
+        self.__layout = QtWidgets.QVBoxLayout(self)
+        self.__layout.setContentsMargins(0, 0, 0, 0)
+
+        self.__message = QtWidgets.QLabel('Capture an image to begin!')
+        self.__layout.addWidget(self.__message)
+        
+        self.__loaded_sample: Optional[CaptureResult] = None
+        self.__children: List[ResultInspectorRow] = []
+    
+    def retarget_result(self, session: Session):
+        sample: Optional[CaptureResult] = session.latest
+
+        if self.__loaded_sample is sample:
+            return
+        
+        self.__loaded_sample = sample
+        
+        for child in self.__children:
+            self.__layout.removeWidget(child)
+            child.deleteLater()
+
+        self.__children.clear()
+
+        has_sample: bool = sample is not None
+
+        self.__message.setHidden(has_sample)
+
+        if not has_sample:
+            return
+
+        for label in sample.labels:
+            def apply_mod(label: str, value: int) -> None:
+                sample.apply_mod(label, value)
+                session.on_result_modified()
+
+            value: int = sample.results[label] if label not in sample.mods else sample.mods[label]
+
+            row = ResultInspectorRow(label, value, apply_mod)
+            self.__children.append(row)
+            self.__layout.addWidget(row)
+
 
 class ResultsWidget(QtWidgets.QWidget):
+    session_updated = Signal()
+
     def __init__(self, window_name: str):
         super().__init__()
 
@@ -22,12 +99,17 @@ class ResultsWidget(QtWidgets.QWidget):
         self.__results_display = ImageDisplay(1024, 768)
         self.__layout_base.addWidget(self.__results_display)
 
-        self.__right_panel = QtWidgets.QWidget()
-        self.__right_panel.setFixedWidth(300)
+        self.__panel_scroll = QtWidgets.QScrollArea()
+        self.__panel_widget = QtWidgets.QWidget()
+        self.__panel = QtWidgets.QVBoxLayout(self.__panel_widget)
 
-        self.__layout_base.addWidget(self.__right_panel)
+        self.__panel_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
+        self.__panel_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.__panel_scroll.setWidgetResizable(True)
+        self.__panel_scroll.setFixedWidth(300)
+        self.__panel_scroll.setWidget(self.__panel_widget)
 
-        self.__right_panel_layout = QtWidgets.QVBoxLayout(self.__right_panel)
+        self.__layout_base.addWidget(self.__panel_scroll)
 
         # Inputs:
         # - Volume of Fertilisation Tank (Default 80L)
@@ -67,7 +149,13 @@ class ResultsWidget(QtWidgets.QWidget):
         self.__input_target_density.setValue(1.0)
         self.__input_target_density.valueChanged.connect(self.__on_target_density_changed)
 
-        self.__right_panel_layout.addStretch()
+        self.__panel.addStretch()
+        self.__panel.addWidget(QHLine())
+
+        self.__result_inspector = ResultInspector()
+        self.__panel.addWidget(self.__result_inspector)
+
+        self.__panel.addWidget(QHLine())
 
         # Outputs:
         # - Number of samples taken
@@ -94,13 +182,15 @@ class ResultsWidget(QtWidgets.QWidget):
 
         self.__button_undo_last_sample = QtWidgets.QPushButton('Undo (Last Sample)')
         self.__button_undo_last_sample.clicked.connect(self.__undo_result)
-        self.__right_panel_layout.addWidget(self.__button_undo_last_sample)
+        self.__panel.addWidget(self.__button_undo_last_sample)
 
         # Button clear the existing results
         
         self.__button_clear = QtWidgets.QPushButton('Clear Results')
         self.__button_clear.clicked.connect(self.__clear_results)
-        self.__right_panel_layout.addWidget(self.__button_clear)
+        self.__panel.addWidget(self.__button_clear)
+
+        self.session_updated.connect(self.__update_display)
 
     @property
     def has_session(self) -> bool:
@@ -111,8 +201,8 @@ class ResultsWidget(QtWidgets.QWidget):
         self.hide()
 
     def __add_labelled_widget(self, label: str, widget: QtWidgets.QWidget) -> None:
-        self.__right_panel_layout.addWidget(QtWidgets.QLabel(label))
-        self.__right_panel_layout.addWidget(widget)
+        self.__panel.addWidget(QtWidgets.QLabel(label))
+        self.__panel.addWidget(widget)
 
     def __add_labelled_output(self, label: str) -> QtWidgets.QLabel:
         layout = QtWidgets.QHBoxLayout()
@@ -122,25 +212,32 @@ class ResultsWidget(QtWidgets.QWidget):
         output.setAlignment(Qt.AlignmentFlag.AlignRight)
         layout.addWidget(output, 1)
 
-        self.__right_panel_layout.addLayout(layout)
+        self.__panel.addLayout(layout)
 
         return output
     
+    @Slot(float)
     def __on_fertilisation_tank_volume_changed(self, value: float) -> None:
         self.__session.volume_source = value * 1000.0
 
+    @Slot(float)
     def __on_tray_well_volume_changed(self, value: float) -> None:
         self.__session.volume_imaging = value
 
+    @Slot(float)
     def __on_rearing_tank_volume_changed(self, value: float) -> None:
         self.__session.volume_target = value * 1000.0
 
+    @Slot(float)
     def __on_target_density_changed(self, value: float) -> None:
         self.__session.corals_per_ml_target = value
 
+    @Slot()
     def __update_display(self) -> None:
         self.__button_undo_last_sample.setEnabled(self.__session.has_sample)
         self.__button_clear.setEnabled(self.__session.has_sample)
+        
+        self.__result_inspector.retarget_result(self.__session)
 
         self.__label_session.setText(self.__session.code)
 
@@ -169,20 +266,20 @@ class ResultsWidget(QtWidgets.QWidget):
         self.show()
 
     def __clear_results(self):
-        self.__session.clear_results()
+        self.__session.clear_samples()
 
     def __undo_result(self) -> None:
-        self.__session.pop_result()
+        self.__session.pop_sample()
 
     def set_session(self, session: Session) -> None:
-        if self.__session is not None:
-            self.__session.unregister_data_updated_callback(self.__update_display)
+        if self.has_session:
+            self.__session.unregister_data_updated_callback(self.session_updated.emit)
 
         session.corals_per_ml_target = self.__input_target_density.value()
         session.volume_source = self.__input_fertilisation_tank_volume.value() * 1000.0
         session.volume_imaging = self.__input_imaging_volume.value()
         session.volume_target = self.__input_rearing_tank_volume.value() * 1000.0
-        session.register_data_updated_callback(self.__update_display)
+        session.register_data_updated_callback(self.session_updated.emit)
 
         self.__session = session
-        self.__update_display()
+        self.session_updated.emit()

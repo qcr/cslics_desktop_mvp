@@ -5,7 +5,7 @@
 
 from logging import Logger
 from PySide6 import QtWidgets
-from PySide6.QtCore import QRegularExpression, QSettings, Qt
+from PySide6.QtCore import QRegularExpression, QSettings, Qt, Slot
 from PySide6.QtGui import QFontMetrics, QRegularExpressionValidator
 from typing import Callable, List, Optional
 from .widgets import ComboboxExtended, ImageDisplay, LineEditExtended, SliderExtended, QRow
@@ -33,7 +33,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.__stream_display = ImageDisplay(1024, 768)
         self.__layout_base.addWidget(self.__stream_display)
 
-        self.__controls_column_widget = QtWidgets.QWidget()
+        self.__controls_column_widget = QtWidgets.QFrame()
+        self.__controls_column_widget.setFrameStyle(QtWidgets.QFrame.Shape.StyledPanel | QtWidgets.QFrame.Shadow.Plain)
         self.__controls_column_widget.setFixedWidth(400)
 
         self.__controls_column = QtWidgets.QVBoxLayout(self.__controls_column_widget)
@@ -119,6 +120,7 @@ class MainWindow(QtWidgets.QMainWindow):
     def stream_display(self) -> ImageDisplay:
         return self.__stream_display
     
+    @Slot()
     def __on_about(self) -> None:
         window_title: str = f'{self.windowTitle()} - About'
 
@@ -133,6 +135,7 @@ Alec Tutin - a.tutin@qut.edu.au
 
         QtWidgets.QMessageBox.about(self, window_title, text)
 
+    @Slot()
     def __select_directory(self) -> None:
         if self.__on_output_directory_changed is None:
             return
@@ -152,6 +155,7 @@ Alec Tutin - a.tutin@qut.edu.au
         self.__controls_column.addWidget(QtWidgets.QLabel(label))
         self.__controls_column.addWidget(widget)
 
+    @Slot()
     def __on_apply_session_code(self) -> None:
         if self.__on_session_code_changed is None:
             return
@@ -163,6 +167,7 @@ Alec Tutin - a.tutin@qut.edu.au
 
         self.__on_session_code_changed(text)
 
+    @Slot()
     def __on_capture(self) -> None:
         if self.__on_capture_callback is None:
             self.__logger.warning('On capture callback not yet set!')

@@ -4,7 +4,7 @@
 # Date:     2024-10-22
 
 from PySide6 import QtWidgets
-from PySide6.QtCore import QPoint, QSize, Qt
+from PySide6.QtCore import QPoint, QSize, Qt, Slot
 from PySide6.QtGui import QImage, QMouseEvent, QPixmap, QResizeEvent, QWheelEvent
 from typing import Callable, List, Optional, Tuple, Union
 
@@ -31,6 +31,7 @@ class SliderExtended(QtWidgets.QSlider):
         self.valueChanged.connect(self.__on_value_changed)
         self.sliderReleased.connect(self.__on_released)
 
+    @Slot(int)
     def __on_value_changed(self, value: int) -> None:
         self.__value = value
 
@@ -39,6 +40,7 @@ class SliderExtended(QtWidgets.QSlider):
 
         self.__on_edit(value)
 
+    @Slot()
     def __on_released(self) -> None:
         if self.__on_end_edit is None:
             return
@@ -70,6 +72,7 @@ class ComboboxExtended(QtWidgets.QComboBox):
     def items(self) -> List[str]:
         return self.__items
 
+    @Slot(int)
     def __on_value_changed(self, value: int) -> None:
         if self.__on_edit is None:
             return
@@ -102,7 +105,8 @@ class LineEditExtended(QtWidgets.QLineEdit):
         self.__on_end_edit: Optional[Callable[[str], None]] = None
 
         self.editingFinished.connect(self.__on_value_changed)
-        
+    
+    @Slot()
     def __on_value_changed(self) -> None:
         if self.__on_end_edit is None:
             return
@@ -147,6 +151,7 @@ class ImageDisplay(QtWidgets.QLabel):
         self.setMinimumSize(min_width, min_height)
         self.redraw()
     
+    @Slot(QResizeEvent)
     def resizeEvent(self, event: QResizeEvent):
         if self.on_viewport_changed_listener is not None:
             size: QSize = event.size()
@@ -156,6 +161,7 @@ class ImageDisplay(QtWidgets.QLabel):
         
         return super().resizeEvent(event)
 
+    @Slot(QWheelEvent)
     def wheelEvent(self, event: QWheelEvent):
         if self.on_zoom_listener is not None:
             delta: int = event.angleDelta().y()
@@ -165,13 +171,16 @@ class ImageDisplay(QtWidgets.QLabel):
 
         return super().wheelEvent(event)
     
+    @Slot(QMouseEvent)
     def mousePressEvent(self, event: QMouseEvent):
         self.__drag_last_position = event.position().toPoint()
         return super().mousePressEvent(event)
     
+    @Slot(QMouseEvent)
     def mouseReleaseEvent(self, event: QMouseEvent):
         return super().mouseReleaseEvent(event)
     
+    @Slot(QMouseEvent)
     def mouseMoveEvent(self, event: QMouseEvent):
         new_position: QPoint = event.position().toPoint()
         delta: QPoint = new_position - self.__drag_last_position
@@ -205,3 +214,19 @@ class ImageDisplay(QtWidgets.QLabel):
             image = self.__image.scaled(self.width(), self.height(), Qt.AspectRatioMode.KeepAspectRatio)
             
         self.setPixmap(QPixmap.fromImageInPlace(image))
+
+
+class QHLine(QtWidgets.QFrame):
+    def __init__(self):
+        super(QHLine, self).__init__()
+
+        self.setFrameShape(QtWidgets.QFrame.Shape.HLine)
+        self.setFrameShadow(QtWidgets.QFrame.Shadow.Sunken)
+
+
+class QVLine(QtWidgets.QFrame):
+    def __init__(self):
+        super(QVLine, self).__init__()
+
+        self.setFrameShape(QtWidgets.QFrame.Shape.VLine)
+        self.setFrameShadow(QtWidgets.QFrame.Shadow.Sunken)

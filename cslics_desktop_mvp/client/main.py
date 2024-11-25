@@ -273,6 +273,7 @@ class CslicsDesktopClient:
         stocking_results['corals_in_fertilisation_tank'] = round(self.__session.corals_per_ml_measured * self.__session.volume_source)
         stocking_results['required_fertilisation_tank_water_litres'] = self.__session.water_fertilisation_tank / 1000.0
         stocking_results['required_additional_water_litres'] = self.__session.water_additional / 1000.0
+        stocking_results['modifications'] = self.__session.mods
 
         self.__logger.info(f'Writing session results to {results_path}...')
         results_path.write_text(json.dumps(stocking_results))
@@ -283,7 +284,7 @@ class CslicsDesktopClient:
             
             return
 
-        self.__display_thread_queue.put(lambda: self.__session.add_capture(capture_result))
+        self.__display_thread_queue.put(lambda: self.__session.add_sample(capture_result))
 
         directory: Path = self.__get_directory_for_session()
         filename_prefix: str = f'{capture_result.timestamp.strftime(file_timestamp_format)}_{self.__session.code}'

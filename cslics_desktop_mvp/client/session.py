@@ -10,9 +10,8 @@ class Session:
     __max_samples_with_images_in_memory: int = 10
 
     def __init__(self, code: str):
-
         self.__code: str = code
-        self.__results: List[CaptureResult] = []
+        self.__samples: List[CaptureResult] = []
         self.__on_data_updated_callbacks: List[Callable[[], None]] = []
 
         self.__corals_per_ml_target: float = 1.0
@@ -36,7 +35,7 @@ class Session:
 
     @property
     def sample_count(self) -> int:
-        return len(self.__results)
+        return len(self.__samples)
 
     @property
     def has_sample(self) -> bool:
@@ -44,11 +43,20 @@ class Session:
 
     @property
     def latest(self) -> Optional[CaptureResult]:
-        return self.__results[-1] if self.has_sample else None
+        return self.__samples[-1] if self.has_sample else None
     
     @property
     def samples(self) -> List[CaptureResult]:
-        return self.__results
+        return self.__samples
+    
+    @property
+    def mods(self) -> List[dict[str, int]]:
+        mods: List[dict[str, int]] = []
+
+        for sample in self.__samples:
+            mods.append(sample.mods)
+
+        return mods
     
     @property
     def corals_per_ml_target(self) -> float:
@@ -136,7 +144,7 @@ class Session:
         self.__total_eggs = 0
         self.__total_fertilised = 0
 
-        for result in self.__results:
+        for result in self.__samples:
             self.__total_counted += result.counted
             self.__total_damaged += result.damaged
             self.__total_eggs += result.eggs
@@ -160,21 +168,24 @@ class Session:
     def unregister_data_updated_callback(self, callback: Callable[[], None]) -> None:
         self.__on_data_updated_callbacks.remove(callback)
 
-    def add_capture(self, result: CaptureResult) -> None:
-        self.__results.append(result)
+    def add_sample(self, sample: CaptureResult) -> None:
+        self.__samples.append(sample)
 
-        result_count: int = len(self.__results)
+        result_count: int = len(self.__samples)
         if result_count > Session.__max_samples_with_images_in_memory:
-            self.__results[-1 - Session.__max_samples_with_images_in_memory].clear_images()
+            self.__samples[-1 - Session.__max_samples_with_images_in_memory].clear_images()
 
         self.__on_data_updated()
 
-    def pop_result(self) -> CaptureResult:
-        result: CaptureResult = self.__results.pop()
+    def pop_sample(self) -> CaptureResult:
+        result: CaptureResult = self.__samples.pop()
         self.__on_data_updated()
 
         return result
     
-    def clear_results(self) -> None:
-        self.__results.clear()
+    def clear_samples(self) -> None:
+        self.__samples.clear()
+        self.__on_data_updated()
+
+    def on_result_modified(self) -> None:
         self.__on_data_updated()
