@@ -16,6 +16,7 @@ class Session:
         self.__on_data_updated_callbacks: List[Callable[[], None]] = []
 
         self.__corals_per_ml_target: float = 1.0
+        self.__volume_source: float = 80000.0
         self.__volume_imaging: float = 2.0
         self.__volume_target: float = 500000.0
 
@@ -56,6 +57,15 @@ class Session:
     @corals_per_ml_target.setter
     def corals_per_ml_target(self, value: float) -> None:
         self.__corals_per_ml_target = value
+        self.__on_data_updated()
+
+    @property
+    def volume_source(self) -> float:
+        return self.__volume_source
+    
+    @volume_source.setter
+    def volume_source(self, value: float) -> None:
+        self.__volume_source = value
         self.__on_data_updated()
 
     @property

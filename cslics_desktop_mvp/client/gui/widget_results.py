@@ -35,12 +35,12 @@ class ResultsWidget(QtWidgets.QWidget):
         # - Volume of Rearing Tank (Default 500L)
         # - Target density of Rearing Tank (Default 1/mL)
         
-        self.__input_fertilisation_tank_volume = QtWidgets.QSpinBox()
+        self.__input_fertilisation_tank_volume = QtWidgets.QDoubleSpinBox()
         self.__add_labelled_widget('Fertilisation Tank Volume (Litres)', self.__input_fertilisation_tank_volume)
-        self.__input_fertilisation_tank_volume.setMinimum(1)
-        self.__input_fertilisation_tank_volume.setMaximum(1000)
-        self.__input_fertilisation_tank_volume.setSingleStep(10)
-        self.__input_fertilisation_tank_volume.setValue(80)
+        self.__input_fertilisation_tank_volume.setMinimum(0.01)
+        self.__input_fertilisation_tank_volume.setMaximum(1000.0)
+        self.__input_fertilisation_tank_volume.setSingleStep(10.0)
+        self.__input_fertilisation_tank_volume.setValue(80.0)
         self.__input_fertilisation_tank_volume.valueChanged.connect(self.__on_fertilisation_tank_volume_changed)
 
         self.__input_imaging_volume = QtWidgets.QDoubleSpinBox()
@@ -86,6 +86,7 @@ class ResultsWidget(QtWidgets.QWidget):
         self.__label_damaged_ratio = self.__add_labelled_output('Damaged Ratio (%)')
         self.__label_fluid_volume_imaged = self.__add_labelled_output('Fluid Volume Imaged (mL)')
         self.__label_corals_per_ml = self.__add_labelled_output('Imaged Corals per mL')
+        self.__label_corals_in_fert_tank = self.__add_labelled_output('Corals in Fert Tank')
         self.__label_required_from_fertilisation_tank = self.__add_labelled_output('Volume from Fert Tank (L)')
         self.__label_required_additional_water = self.__add_labelled_output('Additional Water (L)')
 
@@ -126,7 +127,7 @@ class ResultsWidget(QtWidgets.QWidget):
         return output
     
     def __on_fertilisation_tank_volume_changed(self, value: float) -> None:
-        pass
+        self.__session.volume_source = value * 1000.0
 
     def __on_tray_well_volume_changed(self, value: float) -> None:
         self.__session.volume_imaging = value
@@ -143,18 +144,19 @@ class ResultsWidget(QtWidgets.QWidget):
 
         self.__label_session.setText(self.__session.code)
 
-        self.__label_sample_count.setText(f'{self.__session.sample_count}')
-        self.__label_coral_total.setText(f'{self.__session.total_counted}')
-        self.__label_fertilisation_count.setText(f'{self.__session.total_fertilised}')
-        self.__label_fertilisation_ratio.setText(f'{self.__session.fertilisation_ratio * 100.0:.2f}')
-        self.__label_damaged_count.setText(f'{self.__session.total_damaged}')
-        self.__label_damaged_ratio.setText(f'{self.__session.damaged_ratio * 100.0:.2f}')
-        self.__label_fluid_volume_imaged.setText(f'{self.__session.volume_imaged:.2f}')
-        self.__label_corals_per_ml.setText(f'{self.__session.corals_per_ml_measured:.2f}')
+        self.__label_sample_count.setText(f'{self.__session.sample_count:,}')
+        self.__label_coral_total.setText(f'{self.__session.total_counted:,}')
+        self.__label_fertilisation_count.setText(f'{self.__session.total_fertilised:,}')
+        self.__label_fertilisation_ratio.setText(f'{self.__session.fertilisation_ratio * 100.0:,.2f}')
+        self.__label_damaged_count.setText(f'{self.__session.total_damaged:,}')
+        self.__label_damaged_ratio.setText(f'{self.__session.damaged_ratio * 100.0:,.2f}')
+        self.__label_fluid_volume_imaged.setText(f'{self.__session.volume_imaged:,.2f}')
+        self.__label_corals_per_ml.setText(f'{self.__session.corals_per_ml_measured:,.2f}')
+        self.__label_corals_in_fert_tank.setText(f'{self.__session.corals_per_ml_measured * self.__session.volume_source:,.0f}')
 
         if self.__session.water_fertilisation_tank <= self.__session.volume_target:
-            self.__label_required_from_fertilisation_tank.setText(f'{self.__session.water_fertilisation_tank / 1000.0:.3f}')
-            self.__label_required_additional_water.setText(f'{self.__session.water_additional / 1000.0:.3f}')
+            self.__label_required_from_fertilisation_tank.setText(f'{self.__session.water_fertilisation_tank / 1000.0:,.3f}')
+            self.__label_required_additional_water.setText(f'{self.__session.water_additional / 1000.0:,.3f}')
         else:
             self.__label_required_from_fertilisation_tank.setText('')
             self.__label_required_additional_water.setText('Density too low!')
@@ -177,6 +179,7 @@ class ResultsWidget(QtWidgets.QWidget):
             self.__session.unregister_data_updated_callback(self.__update_display)
 
         session.corals_per_ml_target = self.__input_target_density.value()
+        session.volume_source = self.__input_fertilisation_tank_volume.value() * 1000.0
         session.volume_imaging = self.__input_imaging_volume.value()
         session.volume_target = self.__input_rearing_tank_volume.value() * 1000.0
         session.register_data_updated_callback(self.__update_display)

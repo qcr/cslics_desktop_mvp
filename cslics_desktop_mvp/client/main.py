@@ -259,6 +259,7 @@ class CslicsDesktopClient:
         stocking_results['session_code'] = self.__session.code
         stocking_results['samples_used'] = [result.timestamp.strftime(file_timestamp_format) for result in self.__session.samples]
         stocking_results['corals_per_ml_target'] = self.__session.corals_per_ml_target
+        stocking_results['fertilisation_tank_volume'] = self.__session.volume_source
         stocking_results['well_volume'] = self.__session.volume_imaging
         stocking_results['rearing_tank_volume'] = self.__session.volume_target
         stocking_results['total_counted'] = self.__session.total_counted
@@ -269,6 +270,7 @@ class CslicsDesktopClient:
         stocking_results['total_fertilised'] = self.__session.total_fertilised
         stocking_results['fertilisation_ratio'] = self.__session.fertilisation_ratio
         stocking_results['corals_per_ml_measured'] = self.__session.corals_per_ml_measured
+        stocking_results['corals_in_fertilisation_tank'] = round(self.__session.corals_per_ml_measured * self.__session.volume_source)
         stocking_results['required_fertilisation_tank_water_litres'] = self.__session.water_fertilisation_tank / 1000.0
         stocking_results['required_additional_water_litres'] = self.__session.water_additional / 1000.0
 
