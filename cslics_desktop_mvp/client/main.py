@@ -169,7 +169,7 @@ class CslicsDesktopClient:
             return
         
         self.__logger.info(f'Model "{self.__model_metadata.name}" loaded!')
-        self.__capture_handler.set_renderer(RendererNeuralResult(self.__model_metadata.labels, self.__logger.parent, colour_timestamp=(0, 0, 0)))
+        self.__capture_handler.set_renderer(RendererNeuralResult(self.__model_metadata.labels, self.__logger.parent, colour_timestamp=(0, 0, 0), label_value=0.6))
 
     def __on_message_result(self, message: MQTTMessage) -> None:
         timestamp: str = datetime.now()
