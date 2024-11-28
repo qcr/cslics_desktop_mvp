@@ -85,7 +85,7 @@ class ResultInspector(QtWidgets.QWidget):
 
 
 class ResultsWidget(QtWidgets.QWidget):
-    session_updated = Signal()
+    __session_updated = Signal()
 
     def __init__(self, window_name: str):
         super().__init__()
@@ -190,7 +190,7 @@ class ResultsWidget(QtWidgets.QWidget):
         self.__button_clear.clicked.connect(self.__clear_results)
         self.__panel.addWidget(self.__button_clear)
 
-        self.session_updated.connect(self.__update_display)
+        self.__session_updated.connect(self.__update_display)
 
     @property
     def has_session(self) -> bool:
@@ -273,13 +273,13 @@ class ResultsWidget(QtWidgets.QWidget):
 
     def set_session(self, session: Session) -> None:
         if self.has_session:
-            self.__session.unregister_data_updated_callback(self.session_updated.emit)
+            self.__session.unregister_data_updated_callback(self.__session_updated.emit)
 
         session.corals_per_ml_target = self.__input_target_density.value()
         session.volume_source = self.__input_fertilisation_tank_volume.value() * 1000.0
         session.volume_imaging = self.__input_imaging_volume.value()
         session.volume_target = self.__input_rearing_tank_volume.value() * 1000.0
-        session.register_data_updated_callback(self.session_updated.emit)
+        session.register_data_updated_callback(self.__session_updated.emit)
 
         self.__session = session
-        self.session_updated.emit()
+        self.__session_updated.emit()

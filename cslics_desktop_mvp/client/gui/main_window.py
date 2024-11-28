@@ -5,7 +5,7 @@
 
 from logging import Logger
 from PySide6 import QtWidgets
-from PySide6.QtCore import QRegularExpression, QSettings, Qt, Slot
+from PySide6.QtCore import QRegularExpression, QSettings, Qt, Signal, Slot
 from PySide6.QtGui import QFontMetrics, QRegularExpressionValidator
 from typing import Callable, List, Optional
 from .widgets import ComboboxExtended, ImageDisplay, LineEditExtended, SliderExtended, QRow
@@ -14,6 +14,11 @@ from ..session import Session
 
 
 class MainWindow(QtWidgets.QMainWindow):
+    __signal_image_stream = Signal(bytes)
+    __signal_set_output_directory = Signal(str)
+    __signal_set_session = Signal(Session)
+    __signal_set_capture_ready = Signal(bool)
+
     def __init__(self, window_name: str, logger: Logger):
         super().__init__()
 
@@ -87,6 +92,11 @@ class MainWindow(QtWidgets.QMainWindow):
         self.__capture_button.clicked.connect(self.__on_capture)
         self.__controls_column.addWidget(self.__capture_button)
 
+        self.__signal_image_stream.connect(self.__update_image)
+        self.__signal_set_session.connect(self.__set_session)
+        self.__signal_set_capture_ready.connect(self.__set_capture_ready)
+        self.__signal_set_output_directory.connect(self.__set_output_directory)
+
         self.setCentralWidget(self.__base_widget)
 
         self.__results_window = ResultsWidget(window_name)
@@ -147,7 +157,7 @@ Alec Tutin - a.tutin@qut.edu.au
             return
         
         directory: str = dialog.selectedFiles()[0]
-        self.set_output_directory(directory)
+        self.__set_output_directory(directory)
         
         self.__on_output_directory_changed(directory)
 
@@ -175,17 +185,44 @@ Alec Tutin - a.tutin@qut.edu.au
 
         self.__on_capture_callback()
 
-    def __update_capture_enabled(self) -> None:
-        enabled: bool = self.__output_path_set and self.__capture_ready and self.__results_window.has_session
-        self.__capture_button.setEnabled(enabled)
+    @Slot(bytes)
+    def __update_image(self, frame: bytes) -> None:
+        self.__stream_display.set_image(frame)
 
-    def set_output_directory(self, directory: str) -> None:
+    @Slot(Session)
+    def __set_session(self, session: Session) -> None:
+        self.__results_window.set_session(session)
+        self.__update_capture_enabled()
+
+    @Slot(bool)
+    def __set_capture_ready(self, value: bool) -> None:
+        self.__capture_ready = value
+        self.__update_capture_enabled()
+
+    @Slot(str)
+    def __set_output_directory(self, directory: str) -> None:
         metrics = QFontMetrics(self.__directory_text.font())
         elided_text: str = metrics.elidedText(directory, Qt.TextElideMode.ElideLeft, self.__directory_text.width())
         self.__directory_text.setText(elided_text)
         self.__output_path_set = True
         self.__session_code_input.setEnabled(True)
         self.__session_code_apply_button.setEnabled(True)
+
+    def __update_capture_enabled(self) -> None:
+        enabled: bool = self.__output_path_set and self.__capture_ready and self.__results_window.has_session
+        self.__capture_button.setEnabled(enabled)
+
+    def set_output_directory(self, directory: str) -> None:
+        self.__signal_set_output_directory.emit(directory)
+
+    def update_stream_image(self, frame: bytes) -> None:
+        self.__signal_image_stream.emit(frame)
+
+    def set_session(self, session: Session) -> None:
+        self.__signal_set_session.emit(session)
+
+    def set_capture_ready(self, value: bool) -> None:
+        self.__signal_set_capture_ready.emit(value)
 
     def set_on_output_directory_changed(self, callback: Callable[[str], None]) -> None:
         self.__on_output_directory_changed = callback
@@ -198,14 +235,3 @@ Alec Tutin - a.tutin@qut.edu.au
 
     def register_close_callback(self, callback: Callable[[], None]) -> None:
         self.__close_callbacks.append(callback)
-
-    def update_stream_image(self, frame: bytes) -> None:
-        self.__stream_display.set_image(frame)
-
-    def set_session(self, session: Session) -> None:
-        self.__results_window.set_session(session)
-        self.__update_capture_enabled()
-
-    def set_capture_ready(self, value: bool) -> None:
-        self.__capture_ready = value
-        self.__update_capture_enabled()
