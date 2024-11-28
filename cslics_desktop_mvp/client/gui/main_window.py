@@ -29,6 +29,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.__on_output_directory_changed: Optional[Callable[[str], None]] = None
         self.__on_session_code_changed: Optional[Callable[[str], None]] = None
         self.__on_capture_callback: Optional[Callable[[], None]] = None
+        self.__on_model_upload_selection: Optional[Callable[[str], None]] = None
 
         self.setWindowTitle(window_name)
 
@@ -65,8 +66,12 @@ class MainWindow(QtWidgets.QMainWindow):
         self.__camera_focus_slider = SliderExtended()
         self.__add_labelled_widget('Camera Focus', self.__camera_focus_slider)
 
+        self.__model_manage_button = QtWidgets.QPushButton('Upload')
+        self.__model_manage_button.clicked.connect(self.__select_model_for_upload)
         self.__model_combobox = ComboboxExtended([])
-        self.__add_labelled_widget('Model', self.__model_combobox)
+        model_label = QtWidgets.QLabel('Model')
+        model_label.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Preferred)
+        self.__controls_column.addWidget(QRow([model_label, self.__model_manage_button]))
         self.__controls_column.addWidget(self.__model_combobox)
 
         self.__controls_column.addStretch()
@@ -109,6 +114,10 @@ class MainWindow(QtWidgets.QMainWindow):
                 self.__logger.exception(e)
 
         super().closeEvent(event)
+
+    def __add_labelled_widget(self, label: str, widget: QtWidgets.QWidget) -> None:
+        self.__controls_column.addWidget(QtWidgets.QLabel(label))
+        self.__controls_column.addWidget(widget)
     
     @property
     def settings(self) -> QSettings:
@@ -161,9 +170,22 @@ Alec Tutin - a.tutin@qut.edu.au
         
         self.__on_output_directory_changed(directory)
 
-    def __add_labelled_widget(self, label: str, widget: QtWidgets.QWidget) -> None:
-        self.__controls_column.addWidget(QtWidgets.QLabel(label))
-        self.__controls_column.addWidget(widget)
+    @Slot()
+    def __select_model_for_upload(self) -> None:
+        if self.__on_model_upload_selection is None:
+            return
+
+        dialog = QtWidgets.QFileDialog(self, 'Select a model to upload')
+        dialog.setFileMode(QtWidgets.QFileDialog.FileMode.ExistingFile)
+        dialog.setNameFilter('*.pt')
+
+        if not dialog.exec():
+            return
+        
+        file: str = dialog.selectedFiles()[0]
+
+        self.__logger.debug(f'Selected file: {file}')
+        self.__on_model_upload_selection(file)
 
     @Slot()
     def __on_apply_session_code(self) -> None:
@@ -232,6 +254,9 @@ Alec Tutin - a.tutin@qut.edu.au
 
     def set_on_capture_callback(self, callback: Callable[[], None]) -> None:
         self.__on_capture_callback = callback
+
+    def set_on_model_upload_selection(self, callback: Callable[[str], None]) -> None:
+        self.__on_model_upload_selection = callback
 
     def register_close_callback(self, callback: Callable[[], None]) -> None:
         self.__close_callbacks.append(callback)

@@ -80,9 +80,14 @@ class ComboboxExtended(QtWidgets.QComboBox):
         self.__on_edit(self.__items[value])
 
     def set_items(self, items: List[str]) -> None:
+        selection: str = self.currentText()
+        
         self.clear()
         self.__items = items
         self.addItems(items)
+
+        if selection in items:
+            self.set_value(selection)
 
     def set_value(self, value: int) -> None:
         if value >= len(self.__items):

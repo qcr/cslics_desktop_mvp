@@ -62,6 +62,7 @@ class CslicsDesktopClient:
         self.__shutdown_event = Event()
         self.__running: bool = True
 
+        self.__service_state = comms_desktop.ServiceState.UNINITIALISED
         self.__available_models: Optional[comms_desktop.AvailableModelsMessage] = None
         self.__model_metadata: Optional[comms_desktop.ModelMetadataMessage] = None
 
@@ -85,13 +86,14 @@ class CslicsDesktopClient:
 
         self.__client = MQTTClient(CallbackAPIVersion.VERSION2, SOFTWARE_TAG)
 
-        self.__display_thread_queue = Queue[Callable[[], None]]()
-        self.__display_thread = Thread(target=self.__display_thread_loop, name='display_loop')
+        self.__data_thread_queue = Queue[Callable[[], None]]()
+        self.__data_thread = Thread(target=self.__data_thread_loop, name='data_thread')
         
         self.__client_window.register_close_callback(self.__shutdown)
         self.__client_window.set_on_session_code_changed(self.__on_set_session_code)
         self.__client_window.set_on_capture_callback(self.__trigger)
         self.__client_window.set_on_output_directory_changed(self.__on_output_directory_changed)
+        self.__client_window.set_on_model_upload_selection(self.__on_model_upload_selection)
 
         self.__client_window.light_intensity_slider.set_value(self.__light_intensity)
         self.__client_window.light_intensity_slider.set_on_edit(self.__on_set_light_intensity)
@@ -144,13 +146,16 @@ class CslicsDesktopClient:
         focus: int = self.__client_window.camera_focus_slider.value()
         self.__on_set_camera_focus(focus)
 
+    def __update_capture_availability(self) -> None:
+        capture_available: bool = self.__service_state == comms_desktop.ServiceState.STREAMING and self.__model_metadata is not None
+        self.__data_thread_queue.put(lambda: self.__client_window.set_capture_ready(capture_available))
+
     def __on_message_service_state(self, message: MQTTMessage) -> None:
-        state = comms_desktop.ServiceState(int(message.payload))
-        capture_available: bool = state == comms_desktop.ServiceState.STREAMING
-        self.__display_thread_queue.put(lambda: self.__client_window.set_capture_ready(capture_available))
+        self.__service_state = comms_desktop.ServiceState(int(message.payload))
+        self.__update_capture_availability()
 
     def __on_message_stream(self, message: MQTTMessage) -> None:
-        self.__display_thread_queue.put(lambda: self.__client_window.update_stream_image(message.payload))
+        self.__data_thread_queue.put(lambda: self.__client_window.update_stream_image(message.payload))
 
     def __on_message_models_available(self, message: MQTTMessage) -> None:
         try:
@@ -162,6 +167,9 @@ class CslicsDesktopClient:
         self.__client_window.model_combobox.set_items(self.__available_models.models)
 
     def __on_message_model_metadata(self, message: MQTTMessage) -> None:
+        if message.payload is None:
+            self.__model_metadata = None
+
         try:
             self.__model_metadata = comms_desktop.ModelMetadataMessage.from_buffer(message.payload)
         except Exception as e:
@@ -170,6 +178,7 @@ class CslicsDesktopClient:
         
         self.__logger.info(f'Model "{self.__model_metadata.name}" loaded!')
         self.__capture_handler.set_renderer(RendererNeuralResult(self.__model_metadata.labels, self.__logger.parent, colour_timestamp=(0, 0, 0), label_value=0.6))
+        self.__update_capture_availability()
 
     def __on_message_result(self, message: MQTTMessage) -> None:
         timestamp: str = datetime.now()
@@ -193,7 +202,7 @@ class CslicsDesktopClient:
         self.__client.publish(comms_desktop.topic_viewport_size, comms_desktop.ViewportSizeMessage(width, height).pack(), qos=2, retain=True)
 
     def __request_model(self, name: str, confidence_threshold: float = 0.5, iou: float = 0.7) -> None:
-        self.__client.publish(comms_desktop.topic_config_model, comms.ModelMessage(name, confidence_threshold, iou).pack(), retain=True)
+        self.__client.publish(comms_desktop.topic_config_model, comms.ModelMessage(name, confidence_threshold, iou).pack())
 
     def __trigger(self) -> None:
         self.__client.publish(comms_desktop.topic_trigger)
@@ -229,6 +238,30 @@ class CslicsDesktopClient:
     def __on_output_directory_changed(self, value: str) -> None:
         self.__output_path = Path(value).absolute()
         self.__settings.setValue(CslicsDesktopClient.__store_output_path, str(self.__output_path))
+
+    def __on_model_upload_selection(self, value: str) -> None:
+        self.__data_thread_queue.put(lambda: self.__upload_model_to_server(value))
+
+    def __upload_model_to_server(self, filename: str) -> None:
+        path: Path = Path(filename)
+
+        if not path.exists():
+            self.__logger.error(f'Unable to upload! Model does not exist at path: {path.absolute()}')
+            return
+        
+        file_size: int = path.stat().st_size
+
+        if file_size > 250 * 1024 * 1024:
+            self.__logger.error(f'Model file at "{path.absolute()}" is too large!')
+            return
+        
+        try:
+            message = comms_desktop.ModelUploadMessage(path.name, path.read_bytes())
+        except Exception as e:
+            self.__logger.exception(e)
+            return
+
+        self.__client.publish(comms_desktop.topic_model_upload, message.pack())
 
     def __on_set_session_code(self, value: str) -> None:
         if len(value) == 0:
@@ -284,7 +317,7 @@ class CslicsDesktopClient:
             
             return
 
-        self.__display_thread_queue.put(lambda: self.__session.add_sample(capture_result))
+        self.__data_thread_queue.put(lambda: self.__session.add_sample(capture_result))
 
         directory: Path = self.__get_directory_for_session()
         filename_prefix: str = f'{capture_result.timestamp.strftime(file_timestamp_format)}_{self.__session.code}'
@@ -297,12 +330,12 @@ class CslicsDesktopClient:
 
         self.__write_session_result()
 
-    def __display_thread_loop(self) -> None:
+    def __data_thread_loop(self) -> None:
         while self.__running:
             job: Optional[Callable[[], None]] = None
 
             try:
-                job = self.__display_thread_queue.get(1.0)
+                job = self.__data_thread_queue.get(1.0)
             except Empty:
                 pass
 
@@ -317,10 +350,10 @@ class CslicsDesktopClient:
         self.__running = False
         self.__shutdown_event.set()
         self.__client.disconnect()
-        self.__display_thread_queue.put(lambda: self.__logger.info('Shutting down the render thread...'))
+        self.__data_thread_queue.put(lambda: self.__logger.info('Shutting down the data thread...'))
         
     def start(self) -> None:
-        self.__display_thread.start()
+        self.__data_thread.start()
 
         connected: bool = self.__connect_to_mqtt()
         self.__send_configuration()

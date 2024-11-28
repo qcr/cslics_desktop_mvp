@@ -137,6 +137,8 @@ class CslicsDesktopMVP:
         
         if connected:
             self.__subscribe()
+            self.__client.publish(comms_desktop.topic_server_version, comms_desktop.version, retain=True)
+            self.__client.publish(comms_desktop.topic_model_metadata, None, retain=True)
             self.__client.loop_start()
         
         return connected
@@ -150,6 +152,7 @@ class CslicsDesktopMVP:
         self.__subscribe_topic(comms_desktop.topic_viewport_size, self.__on_message_viewport_size, qos=2)
         self.__subscribe_topic(comms_desktop.topic_viewport_drag, self.__on_message_viewport_drag, qos=2)
         self.__subscribe_topic(comms_desktop.topic_viewport_zoom, self.__on_message_viewport_zoom, qos=2)
+        self.__subscribe_topic(comms_desktop.topic_model_upload, self.__on_model_upload, qos=2)
 
     def __subscribe_topic(self, topic: str, callback: Callable[[MQTTMessage], None], qos: int = 0) -> None:
         self.__client.subscribe(topic, qos=qos)
@@ -279,6 +282,18 @@ class CslicsDesktopMVP:
         else:
             self.__camera_handler.set_stream_dimensions(self.__stream_size)
 
+    def __on_model_upload(self, message: MQTTMessage) -> None:
+        try:
+            model_message: comms_desktop.ModelUploadMessage = comms_desktop.ModelUploadMessage.from_buffer(message.payload)
+        except Exception as e:
+            self.__logger.exception(e)
+            return
+        
+        success: bool = self.__model_handler.store_model(model_message)
+
+        if success:
+            self.__publish_available_models()
+
     def __perform_capture(self) -> None:
         self.__light_handler.update(self.__light_intensity_capture)
 
@@ -323,6 +338,10 @@ class CslicsDesktopMVP:
             message = comms_desktop.ModelMetadataMessage(message.name, self.__model_handler.get_model_labels())
             self.__client.publish(comms_desktop.topic_model_metadata, message.pack(), retain=True)
 
+    def __publish_available_models(self) -> None:
+        message = comms_desktop.AvailableModelsMessage(self.__model_handler.get_available_models())
+        self.__client.publish(comms_desktop.topic_models_available, message.pack(), retain=True)
+
     def __processing_thread_loop(self) -> None:
         while self.__running:
             item: Callable[[], None] = self.__processing_thread_queue.get()
@@ -337,9 +356,8 @@ class CslicsDesktopMVP:
             raise Exception('Unable to establish a connection to the MQTT broker!')
         
         self.__logger.info('Connection successful!')
-        
-        message = comms_desktop.AvailableModelsMessage(self.__model_handler.get_available_models())
-        self.__client.publish(comms_desktop.topic_models_available, message.pack(), retain=True)
+
+        self.__publish_available_models()
 
         self.__update_state(comms_desktop.ServiceState.STREAMING)
         

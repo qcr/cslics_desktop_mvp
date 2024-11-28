@@ -8,9 +8,10 @@ from cslics_mqtt import comms
 from enum import Enum
 from typing import List, Optional, Tuple
 
-version: str = 'v1.12'
+version: str = 'v1.13'
 mqtt_prefix: str = 'cslics_desktop'
 
+topic_server_version: str = f'{mqtt_prefix}/server/{comms.TOPIC_POSTFIX_VERSION}'
 topic_client_connected: str = f'{mqtt_prefix}/client_connected'
 topic_service_state: str = f'{mqtt_prefix}/state'
 topic_stream: str = f'{mqtt_prefix}/{comms.TOPIC_POSTFIX_IMAGE_STREAM}'
@@ -21,6 +22,7 @@ topic_config_model: str = f'{mqtt_prefix}/{comms.TOPIC_POSTFIX_MODEL}'
 topic_result: str = f'{mqtt_prefix}/{comms.TOPIC_POSTFIX_RESULTS}'
 topic_models_available: str = f'{mqtt_prefix}/available_models'
 topic_model_metadata: str = f'{mqtt_prefix}/loaded_model'
+topic_model_upload: str = f'{mqtt_prefix}/model_upload'
 topic_viewport_size: str = f'{mqtt_prefix}/viewport/size'
 topic_viewport_drag: str = f'{mqtt_prefix}/viewport/drag'
 topic_viewport_zoom: str = f'{mqtt_prefix}/viewport/zoom'
@@ -186,3 +188,33 @@ class ViewportZoomMessage:
     @staticmethod
     def from_buffer(buffer: bytes) -> 'ViewportZoomMessage':
         return ViewportZoomMessage(*struct.unpack(ViewportZoomMessage.__FORMAT, buffer))
+
+
+class ModelUploadMessage:
+    def __init__(self, name: str, data: bytes):
+        self.__name: str = name
+        self.__data: bytes = data
+
+    @property
+    def name(self) -> str:
+        return self.__name
+    
+    @property
+    def data(self) -> bytes:
+        return self.__data
+    
+    def pack(self) -> bytes:
+        buffer = bytearray(f'{self.name}\x00', encoding=comms.string_encoding, errors='strict')
+        buffer.extend(self.__data)
+        return buffer
+    
+    @staticmethod
+    def from_buffer(buffer: bytes) -> 'ModelUploadMessage':
+        terminator = comms.next_null(buffer)
+
+        if terminator is None:
+            raise Exception(f'Inalid message for format: {ModelUploadMessage.__name__}')
+        
+        name: str = buffer[:terminator].decode(encoding=comms.string_encoding, errors='strict')
+        
+        return ModelUploadMessage(name, buffer[terminator + 1:])

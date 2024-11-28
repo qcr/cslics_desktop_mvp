@@ -3,13 +3,14 @@
 # Author:   Alec Tutin
 # Date:     2024-10-15
 
-import cv2, numpy
+import cv2, numpy, os
 from cslics_mqtt.comms import Box
 from logging import Logger
 from pathlib import Path
 from typing import List, Optional
 from ultralytics import YOLO
 from ultralytics.engine.results import Results
+from ..comms_desktop import ModelUploadMessage
 
 class ModelHandler:
     def __init__(self, models_path: Path, logger: Logger, *, conf: float = 0.25, iou: float = 0.7):
@@ -28,7 +29,6 @@ class ModelHandler:
         
         height, width, _ = frame.shape
         
-        # get ration
         frame_ratio: float = height / width
 
         # the image size used for raw images in ML
@@ -87,6 +87,23 @@ class ModelHandler:
         self.__model_name = name
 
         return True
+    
+    def store_model(self, message: ModelUploadMessage) -> bool:
+        model_path: Path = self.__models_path.joinpath(message.name)
+
+        self.__logger.info(f'Writing model to: {model_path.absolute()}')
+        model_path.write_bytes(message.data)
+        self.__logger.info('Model successfully written to storage!')
+
+        try:
+            load = YOLO(model_path)
+        except Exception as e:
+            self.__logger.warning(f'Unable to load model: {message.name}')
+            self.__logger.exception(e)
+            os.remove(model_path)
+            return False
+
+        return True
 
     def process_frame(self, frame: numpy.ndarray) -> List[Box]:
         """
@@ -98,10 +115,8 @@ class ModelHandler:
         if not self.__is_fused:
             self.__model.fuse()
             self.__is_fused = True
-
-        resized_frame: numpy.ndarray = self.__to_model_size(frame)
         
-        results: Results = self.__model(resized_frame, agnostic_nms=True, max_det=999, conf=self.__conf, iou=self.__iou)[0]
+        results: Results = self.__model(frame, agnostic_nms=True, max_det=999, conf=self.__conf, iou=self.__iou)[0]
 
         result_count: int = len(results)
 
