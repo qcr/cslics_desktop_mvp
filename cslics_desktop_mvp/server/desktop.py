@@ -196,7 +196,13 @@ class CslicsDesktopMVP:
         self.__client.publish(comms_desktop.topic_service_state, state.value, qos=2, retain=True)
 
     def __on_message_client_connected(self, message: MQTTMessage) -> None:
-        connected: bool = comms.unpack_bool_message(message.payload)
+        try:
+            connected: bool = comms.unpack_bool_message(message.payload)
+        except Exception as e:
+            self.__logger.exception(e)
+            error_message = comms_desktop.ErrorMessage('Invalid message Received', f'Server was unable to decode bool message!')
+            self.__client.publish(comms_desktop.topic_server_errors, error_message.pack())
+            return
 
         if connected:
             self.__light_handler.start(self.__light_intensity_background)
@@ -206,7 +212,14 @@ class CslicsDesktopMVP:
             self.__camera_handler.stop()
 
     def __on_message_configure_light(self, message: MQTTMessage) -> None:
-        settings: comms.lite.LightConfiguration = comms.lite.LightConfiguration.from_buffer(message.payload)
+        try:
+            settings: comms.lite.LightConfiguration = comms.lite.LightConfiguration.from_buffer(message.payload)
+        except Exception as e:
+            self.__logger.exception(e)
+            error_message = comms_desktop.ErrorMessage('Invalid message Received', f'Server was unable to decode {comms.lite.LightConfiguration.__name__} message!')
+            self.__client.publish(comms_desktop.topic_server_errors, error_message.pack())
+            return
+
         self.__light_intensity_capture = settings.intensity / 255.0
         self.__light_demonstrator.demonstrate(active_time=10.0, intensity=self.__light_intensity_capture)
 
@@ -223,7 +236,8 @@ class CslicsDesktopMVP:
             model_message = comms.ModelMessage.from_buffer(message.payload)
         except Exception as e:
             self.__logger.exception(e)
-
+            error_message = comms_desktop.ErrorMessage('Invalid message Received', f'Server was unable to decode {comms.ModelMessage.__name__} message!')
+            self.__client.publish(comms_desktop.topic_server_errors, error_message.pack())
             return
         
         self.__processing_thread_queue.put(lambda message=model_message: self.__load_model(message))
@@ -236,12 +250,25 @@ class CslicsDesktopMVP:
         self.__processing_thread_queue.put(self.__perform_capture)
 
     def __on_message_viewport_size(self, message: MQTTMessage) -> None:
-        viewport_message: comms_desktop.ViewportSizeMessage = comms_desktop.ViewportSizeMessage.from_buffer(message.payload)
+        try:
+            viewport_message: comms_desktop.ViewportSizeMessage = comms_desktop.ViewportSizeMessage.from_buffer(message.payload)
+        except Exception as e:
+            self.__logger.exception(e)
+            error_message = comms_desktop.ErrorMessage('Invalid message Received', f'Server was unable to decode {comms_desktop.ViewportSizeMessage.__name__} message!')
+            self.__client.publish(comms_desktop.topic_server_errors, error_message.pack())
+            return
+        
         self.__viewport_handler.width = viewport_message.width
         self.__viewport_handler.height = viewport_message.height
 
     def __on_message_viewport_drag(self, message: MQTTMessage) -> None:
-        viewport_message: comms_desktop.ViewportDragMessage = comms_desktop.ViewportDragMessage.from_buffer(message.payload)
+        try:
+            viewport_message: comms_desktop.ViewportDragMessage = comms_desktop.ViewportDragMessage.from_buffer(message.payload)
+        except Exception as e:
+            self.__logger.exception(e)
+            error_message = comms_desktop.ErrorMessage('Invalid message Received', f'Server was unable to decode {comms_desktop.ViewportSizeMessage.__name__} message!')
+            self.__client.publish(comms_desktop.topic_server_errors, error_message.pack())
+            return
 
         sensor_size: Tuple[int, int] = self.__camera_handler.sensor_size
         crop_size: Tuple[float, float] = self.__viewport_handler.crop_size(sensor_size)
@@ -271,7 +298,14 @@ class CslicsDesktopMVP:
         self.__viewport_handler.y -= delta_update[1]
 
     def __on_message_viewport_zoom(self, message: MQTTMessage) -> None:
-        viewport_message: comms_desktop.ViewportZoomMessage = comms_desktop.ViewportZoomMessage.from_buffer(message.payload)
+        try:
+            viewport_message: comms_desktop.ViewportZoomMessage = comms_desktop.ViewportZoomMessage.from_buffer(message.payload)
+        except Exception as e:
+            self.__logger.exception(e)
+            error_message = comms_desktop.ErrorMessage('Invalid message Received', f'Server was unable to decode {comms_desktop.ViewportZoomMessage.__name__} message!')
+            self.__client.publish(comms_desktop.topic_server_errors, error_message.pack())
+            return
+
         self.__viewport_handler.z += viewport_message.delta_z
 
         post_processing_required: bool = not self.__viewport_handler.is_full_frame
@@ -287,19 +321,31 @@ class CslicsDesktopMVP:
             model_message: comms_desktop.ModelUploadMessage = comms_desktop.ModelUploadMessage.from_buffer(message.payload)
         except Exception as e:
             self.__logger.exception(e)
+            error_message = comms_desktop.ErrorMessage('Invalid message Received', f'Server was unable to decode {comms_desktop.ModelUploadMessage.__name__} message!')
+            self.__client.publish(comms_desktop.topic_server_errors, error_message.pack())
             return
         
-        success: bool = self.__model_handler.store_model(model_message)
+        try:
+            self.__model_handler.store_model(model_message)
+        except Exception as e:
+            error_message = comms_desktop.ErrorMessage('Uploaded Model Invalid', f'Model with name "{model_message.name}" was not a valid YOLO model!')
+            self.__client.publish(comms_desktop.topic_server_errors, error_message.pack())
+            return
 
-        if success:
-            self.__publish_available_models()
+        self.__publish_available_models()
 
     def __perform_capture(self) -> None:
         self.__light_handler.update(self.__light_intensity_capture)
 
         time.sleep(camera_auto_calibrate_time)
 
-        frame: numpy.ndarray = self.__camera_handler.capture_image()
+        try:
+            frame: numpy.ndarray = self.__camera_handler.capture_image()
+        except Exception as e:
+            error_message = comms_desktop.ErrorMessage('Image Capture Failed', 'Server was unable to capture an image!')
+            self.__client.publish(comms_desktop.topic_server_errors, error_message.pack())
+            raise e
+
         self.__light_handler.update(self.__light_intensity_background)
 
         self.__process_frame(frame)
@@ -330,6 +376,8 @@ class CslicsDesktopMVP:
             model_loaded: bool = self.__model_handler.load_model(message.name)
         except Exception as e:
             self.__logger.exception(e)
+            error_message = comms_desktop.ErrorMessage('Model Load Failed', f'Unable to load model with name "{message.name}"!')
+            self.__client.publish(comms_desktop.topic_server_errors, error_message.pack())
             return
 
         self.__model_handler.update_settings(message.confidence_threshold, message.iou)

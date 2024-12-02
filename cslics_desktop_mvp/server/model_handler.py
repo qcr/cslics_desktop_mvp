@@ -88,7 +88,7 @@ class ModelHandler:
 
         return True
     
-    def store_model(self, message: ModelUploadMessage) -> bool:
+    def store_model(self, message: ModelUploadMessage) -> None:
         model_path: Path = self.__models_path.joinpath(message.name)
 
         self.__logger.info(f'Writing model to: {model_path.absolute()}')
@@ -101,9 +101,7 @@ class ModelHandler:
             self.__logger.warning(f'Unable to load model: {message.name}')
             self.__logger.exception(e)
             os.remove(model_path)
-            return False
-
-        return True
+            raise e
 
     def process_frame(self, frame: numpy.ndarray) -> List[Box]:
         """

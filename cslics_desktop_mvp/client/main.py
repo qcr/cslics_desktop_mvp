@@ -134,6 +134,7 @@ class CslicsDesktopClient:
         self.__subscribe_topic(comms_desktop.topic_models_available, self.__on_message_models_available, qos=2)
         self.__subscribe_topic(comms_desktop.topic_model_metadata, self.__on_message_model_metadata, qos=2)
         self.__subscribe_topic(comms_desktop.topic_result, self.__on_message_result, qos=2)
+        self.__subscribe_topic(comms_desktop.topic_server_errors, self.__on_message_server_error, qos=0)
 
     def __subscribe_topic(self, topic: str, callback: Callable[[MQTTMessage], None], qos: int = 0) -> None:
         self.__client.subscribe(topic, qos=qos)
@@ -162,6 +163,7 @@ class CslicsDesktopClient:
             self.__available_models = comms_desktop.AvailableModelsMessage.from_buffer(message.payload)
         except Exception as e:
             self.__logger.exception(e)
+            self.__client_window.show_alert('Invalid Message Received', f'Unable to decode {comms_desktop.AvailableModelsMessage.__name__} message!')
             return
 
         self.__client_window.model_combobox.set_items(self.__available_models.models)
@@ -174,6 +176,7 @@ class CslicsDesktopClient:
             self.__model_metadata = comms_desktop.ModelMetadataMessage.from_buffer(message.payload)
         except Exception as e:
             self.__logger.exception(e)
+            self.__client_window.show_alert('Invalid Message Received', f'Unable to decode {comms_desktop.ModelMetadataMessage.__name__} message!')
             return
         
         self.__logger.info(f'Model "{self.__model_metadata.name}" loaded!')
@@ -185,11 +188,22 @@ class CslicsDesktopClient:
 
         try:
             result: comms.ResultMessage = comms.ResultMessage.from_buffer(message.payload)
-        except:
-            self.__logger.error(f'Unable to decode {comms.ResultMessage.__name__} message!')
+        except Exception as e:
+            self.__logger.exception(e)
+            self.__client_window.show_alert('Invalid Message Received', f'Unable to decode {comms.ResultMessage.__name__} message!')
             return
 
         self.__capture_handler.on_data(result, timestamp)
+
+    def __on_message_server_error(self, message: MQTTMessage) -> None:
+        try:
+            error: comms_desktop.ErrorMessage = comms_desktop.ErrorMessage.from_buffer(message.payload)
+        except Exception as e:
+            self.__logger.exception(e)
+            self.__client_window.show_alert('Invalid Message Received', f'Unable to decode {comms_desktop.ErrorMessage.__name__} message!')
+            return
+        
+        self.__client_window.show_alert(error.title, error.message)
 
     def __stream_on_drag(self, delta_x: float, delta_y: float) -> None:
         self.__client.publish(comms_desktop.topic_viewport_drag, comms_desktop.ViewportDragMessage(delta_x, delta_y).pack(), qos=2)
@@ -247,18 +261,21 @@ class CslicsDesktopClient:
 
         if not path.exists():
             self.__logger.error(f'Unable to upload! Model does not exist at path: {path.absolute()}')
+            self.__client_window.show_alert('Model Upload Failed', f'Unable to upload! Model does not exist at path: {path.absolute()}')
             return
         
         file_size: int = path.stat().st_size
 
         if file_size > 250 * 1024 * 1024:
             self.__logger.error(f'Model file at "{path.absolute()}" is too large!')
+            self.__client_window.show_alert('Model Upload Failed', f'Model file at "{path.absolute()}" is too large!')
             return
         
         try:
             message = comms_desktop.ModelUploadMessage(path.name, path.read_bytes())
         except Exception as e:
             self.__logger.exception(e)
+            self.__client_window.show_alert('Model Upload Failed', f'Unable to encode as {comms_desktop.ModelUploadMessage.__name__} message!')
             return
 
         self.__client.publish(comms_desktop.topic_model_upload, message.pack())
@@ -313,8 +330,7 @@ class CslicsDesktopClient:
 
     def __on_capture_completed(self, capture_result: CaptureResult) -> None:
         if self.__session is None:
-            self.__logger.warning('Capture received but we have no session!')
-            
+            self.__logger.warning('Capture received but we have no session!')            
             return
 
         self.__data_thread_queue.put(lambda: self.__session.add_sample(capture_result))
@@ -359,6 +375,8 @@ class CslicsDesktopClient:
         self.__send_configuration()
 
         if not connected:
+            # TODO: For the current implementation, the GUI hasn't actually started yet.
+            # self.__client_window.show_alert('Connection Failed', 'Unable to establish a connection to the MQTT broker!')
             raise Exception('Unable to establish a connection to the MQTT broker!')
         
         self.__logger.info('Connection successful!')

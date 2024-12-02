@@ -8,16 +8,16 @@ from PySide6 import QtWidgets
 from PySide6.QtCore import QRegularExpression, QSettings, Qt, Signal, Slot
 from PySide6.QtGui import QFontMetrics, QRegularExpressionValidator
 from typing import Callable, List, Optional
-from .widgets import ComboboxExtended, ImageDisplay, LineEditExtended, SliderExtended, QRow
+from .widgets import ComboboxExtended, ImageDisplay, LineEditExtended, SliderExtended, QAlert, QRow
 from .widget_results import ResultsWidget
 from ..session import Session
-
 
 class MainWindow(QtWidgets.QMainWindow):
     __signal_image_stream = Signal(bytes)
     __signal_set_output_directory = Signal(str)
     __signal_set_session = Signal(Session)
     __signal_set_capture_ready = Signal(bool)
+    __signal_show_alert = Signal(str, str)
 
     def __init__(self, window_name: str, logger: Logger):
         super().__init__()
@@ -101,6 +101,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.__signal_set_session.connect(self.__set_session)
         self.__signal_set_capture_ready.connect(self.__set_capture_ready)
         self.__signal_set_output_directory.connect(self.__set_output_directory)
+        self.__signal_show_alert.connect(self.__show_alert)
 
         self.setCentralWidget(self.__base_widget)
 
@@ -157,6 +158,7 @@ Alec Tutin - a.tutin@qut.edu.au
     @Slot()
     def __select_directory(self) -> None:
         if self.__on_output_directory_changed is None:
+            QAlert('Unable to Select Directory', 'Interface is not yet ready!').exec()
             return
 
         dialog = QtWidgets.QFileDialog(self, 'Select the output directory')
@@ -173,6 +175,7 @@ Alec Tutin - a.tutin@qut.edu.au
     @Slot()
     def __select_model_for_upload(self) -> None:
         if self.__on_model_upload_selection is None:
+            QAlert('Unable to Upload Model', 'Interface is not yet ready!').exec()
             return
 
         dialog = QtWidgets.QFileDialog(self, 'Select a model to upload')
@@ -190,6 +193,7 @@ Alec Tutin - a.tutin@qut.edu.au
     @Slot()
     def __on_apply_session_code(self) -> None:
         if self.__on_session_code_changed is None:
+            QAlert('Unable to Apply Session Code', 'Interface is not yet ready!').exec()
             return
 
         text: str = self.__session_code_input.text()
@@ -203,6 +207,7 @@ Alec Tutin - a.tutin@qut.edu.au
     def __on_capture(self) -> None:
         if self.__on_capture_callback is None:
             self.__logger.warning('On capture callback not yet set!')
+            QAlert('Unable to Capture', 'Interface is not yet ready!').exec()
             return
 
         self.__on_capture_callback()
@@ -229,6 +234,10 @@ Alec Tutin - a.tutin@qut.edu.au
         self.__output_path_set = True
         self.__session_code_input.setEnabled(True)
         self.__session_code_apply_button.setEnabled(True)
+
+    @Slot(str, str)
+    def __show_alert(self, title: str, message: str) -> None:
+        QAlert(title, message).exec()
 
     def __update_capture_enabled(self) -> None:
         enabled: bool = self.__output_path_set and self.__capture_ready and self.__results_window.has_session
@@ -257,6 +266,9 @@ Alec Tutin - a.tutin@qut.edu.au
 
     def set_on_model_upload_selection(self, callback: Callable[[str], None]) -> None:
         self.__on_model_upload_selection = callback
+
+    def show_alert(self, title: str, message: str) -> None:
+        self.__signal_show_alert.emit(title, message)
 
     def register_close_callback(self, callback: Callable[[], None]) -> None:
         self.__close_callbacks.append(callback)

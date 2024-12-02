@@ -12,6 +12,7 @@ version: str = 'v1.13'
 mqtt_prefix: str = 'cslics_desktop'
 
 topic_server_version: str = f'{mqtt_prefix}/server/{comms.TOPIC_POSTFIX_VERSION}'
+topic_server_errors: str = f'{mqtt_prefix}/server/errors'
 topic_client_connected: str = f'{mqtt_prefix}/client_connected'
 topic_service_state: str = f'{mqtt_prefix}/state'
 topic_stream: str = f'{mqtt_prefix}/{comms.TOPIC_POSTFIX_IMAGE_STREAM}'
@@ -213,8 +214,36 @@ class ModelUploadMessage:
         terminator = comms.next_null(buffer)
 
         if terminator is None:
-            raise Exception(f'Inalid message for format: {ModelUploadMessage.__name__}')
+            raise Exception(f'Invalid message for format: {ModelUploadMessage.__name__}')
         
         name: str = buffer[:terminator].decode(encoding=comms.string_encoding, errors='strict')
         
         return ModelUploadMessage(name, buffer[terminator + 1:])
+
+class ErrorMessage:
+    def __init__(self, title: str, message: str):
+        self.__title: str = title
+        self.__message: str = message
+
+    @property
+    def title(self) -> str:
+        return self.__title
+    
+    @property
+    def message(self) -> str:
+        return self.__message
+    
+    def pack(self) -> bytes:
+        return bytearray(f'{self.title}\x00{self.message}', encoding=comms.string_encoding, errors='strict')
+        
+    @staticmethod
+    def from_buffer(buffer: bytes) -> 'ErrorMessage':
+        terminator = comms.next_null(buffer)
+
+        if terminator is None:
+            raise Exception(f'Invalid message for format: {ErrorMessage.__name__}')
+        
+        title: str = buffer[:terminator].decode(encoding=comms.string_encoding, errors='strict')
+        message: str = buffer[terminator + 1:].decode(encoding=comms.string_encoding, errors='strict')
+
+        return ErrorMessage(title, message)

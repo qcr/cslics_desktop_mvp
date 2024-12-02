@@ -5,7 +5,7 @@
 
 from PySide6 import QtWidgets
 from PySide6.QtCore import QPoint, QSize, Qt, Slot
-from PySide6.QtGui import QImage, QMouseEvent, QPixmap, QResizeEvent, QWheelEvent
+from PySide6.QtGui import QIcon, QImage, QMouseEvent, QPixmap, QResizeEvent, QWheelEvent
 from typing import Callable, List, Optional, Tuple, Union
 
 def default_image(width: int, height: int) -> QImage:
@@ -235,3 +235,31 @@ class QVLine(QtWidgets.QFrame):
 
         self.setFrameShape(QtWidgets.QFrame.Shape.VLine)
         self.setFrameShadow(QtWidgets.QFrame.Shadow.Sunken)
+
+class QAlert(QtWidgets.QDialog):
+    def __init__(self, title: str, message: str):
+        super().__init__()
+
+        self.setWindowTitle(title)
+        self.setMinimumSize(300, 180)
+
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 20)
+
+        critical_pixmap = getattr(QtWidgets.QStyle, 'SP_MessageBoxCritical')
+        critical_icon = self.style().standardIcon(critical_pixmap)
+        icon_widget = QtWidgets.QLabel()
+        icon_widget.setPixmap(critical_icon.pixmap(64, QIcon.Mode.Normal, QIcon.State.On))
+
+        message_label = QtWidgets.QLabel(message)
+        message_label.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Preferred)
+        message_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        message_label.setWordWrap(True)
+        
+        row = QRow([icon_widget, message_label])
+        layout.addWidget(row)
+        
+        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Ok)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
