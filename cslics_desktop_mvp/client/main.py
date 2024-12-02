@@ -63,7 +63,6 @@ class CslicsDesktopClient:
         self.__running: bool = True
 
         self.__service_state = comms_desktop.ServiceState.UNINITIALISED
-        self.__available_models: Optional[comms_desktop.AvailableModelsMessage] = None
         self.__model_metadata: Optional[comms_desktop.ModelMetadataMessage] = None
 
         self.__settings: QSettings = app.settings
@@ -76,9 +75,9 @@ class CslicsDesktopClient:
             self.__output_path = Path(stored_path).absolute()
             self.__client_window.set_output_directory(str(self.__output_path))
 
+        light_intensity = self.__settings.value(CslicsDesktopClient.__store_light_intensity, int(0.2 * 255), int)
         camera_focus: int = self.__settings.value(CslicsDesktopClient.__store_camera_focus, 0, int)
         self.__camera_configuration = comms.CameraSettings(camera_focus, 128, True, 128, True)
-        self.__light_intensity = self.__settings.value(CslicsDesktopClient.__store_light_intensity, int(0.2 * 255), int)
 
         self.__session: Optional[Session] = None
 
@@ -90,20 +89,18 @@ class CslicsDesktopClient:
         self.__data_thread = Thread(target=self.__data_thread_loop, name='data_thread')
         
         self.__client_window.register_close_callback(self.__shutdown)
+
+        self.__client_window.set_light_intensity_value(light_intensity)
+        self.__client_window.set_camera_focus_value(camera_focus)
+
         self.__client_window.set_on_session_code_changed(self.__on_set_session_code)
         self.__client_window.set_on_capture_callback(self.__trigger)
         self.__client_window.set_on_output_directory_changed(self.__on_output_directory_changed)
         self.__client_window.set_on_model_upload_selection(self.__on_model_upload_selection)
-
-        self.__client_window.light_intensity_slider.set_value(self.__light_intensity)
-        self.__client_window.light_intensity_slider.set_on_edit(self.__on_set_light_intensity)
-        self.__client_window.light_intensity_slider.set_on_end_edit(self.__on_store_light_intensity)
-
-        self.__client_window.camera_focus_slider.set_value(camera_focus)
-        self.__client_window.camera_focus_slider.set_on_edit(self.__on_set_camera_focus)
-        self.__client_window.camera_focus_slider.set_on_end_edit(self.__on_store_camera_focus)
-        
-        self.__client_window.model_combobox.set_on_edit(self.__on_set_model)
+        self.__client_window.set_on_model_selection(self.__on_set_model)
+        self.__client_window.set_on_model_delete(self.__on_model_delete)
+        self.__client_window.set_light_intensity_callbacks(self.__on_set_light_intensity, self.__on_store_light_intensity)
+        self.__client_window.set_camera_focus_callbacks(self.__on_set_camera_focus, self.__on_store_camera_focus)
 
         self.__client_window.stream_display.on_drag_listener = self.__stream_on_drag
         self.__client_window.stream_display.on_zoom_listener = self.__stream_on_zoom
@@ -140,12 +137,12 @@ class CslicsDesktopClient:
         self.__client.subscribe(topic, qos=qos)
         self.__client.message_callback_add(topic, lambda client, user_data, message: callback(message))
 
-    def __send_configuration(self) -> None:
-        intensity: int = self.__client_window.light_intensity_slider.value()
-        self.__on_set_light_intensity(intensity)
-
-        focus: int = self.__client_window.camera_focus_slider.value()
-        self.__on_set_camera_focus(focus)
+    def __initialise_server_configuration(self) -> None:
+        light_intensity: int = self.__settings.value(CslicsDesktopClient.__store_light_intensity, int(0.2 * 255), int)
+        camera_focus: int = self.__settings.value(CslicsDesktopClient.__store_camera_focus, 0, int)
+        
+        self.__on_set_light_intensity(light_intensity)
+        self.__on_set_camera_focus(camera_focus)
 
     def __update_capture_availability(self) -> None:
         capture_available: bool = self.__service_state == comms_desktop.ServiceState.STREAMING and self.__model_metadata is not None
@@ -156,17 +153,17 @@ class CslicsDesktopClient:
         self.__update_capture_availability()
 
     def __on_message_stream(self, message: MQTTMessage) -> None:
-        self.__data_thread_queue.put(lambda: self.__client_window.update_stream_image(message.payload))
+        self.__client_window.stream_display.set_image(message.payload)
 
     def __on_message_models_available(self, message: MQTTMessage) -> None:
         try:
-            self.__available_models = comms_desktop.AvailableModelsMessage.from_buffer(message.payload)
+            available_models = comms_desktop.AvailableModelsMessage.from_buffer(message.payload)
         except Exception as e:
             self.__logger.exception(e)
             self.__client_window.show_alert('Invalid Message Received', f'Unable to decode {comms_desktop.AvailableModelsMessage.__name__} message!')
             return
 
-        self.__client_window.model_combobox.set_items(self.__available_models.models)
+        self.__client_window.set_available_models(available_models.models)
 
     def __on_message_model_metadata(self, message: MQTTMessage) -> None:
         if message.payload is None:
@@ -222,8 +219,6 @@ class CslicsDesktopClient:
         self.__client.publish(comms_desktop.topic_trigger)
 
     def __on_set_light_intensity(self, value: int) -> None:
-        self.__light_intensity = value
-        
         self.__client.publish(comms_desktop.topic_config_light, comms.lite.LightConfiguration(value).pack(), retain=True)
 
     def __on_store_light_intensity(self, value: int) -> None:
@@ -244,10 +239,16 @@ class CslicsDesktopClient:
         self.__settings.setValue(CslicsDesktopClient.__store_camera_focus, value)
 
     def __on_set_model(self, value: str) -> None:
+        if value == '':
+            return
+        
         if self.__model_metadata is not None and self.__model_metadata.name is value:
             return
 
         self.__request_model(value)
+
+    def __on_model_delete(self, value: str) -> None:
+        self.__client.publish(comms_desktop.topic_model_delete, value.encode(encoding=comms.string_encoding, errors='strict'))
 
     def __on_output_directory_changed(self, value: str) -> None:
         self.__output_path = Path(value).absolute()
@@ -372,7 +373,7 @@ class CslicsDesktopClient:
         self.__data_thread.start()
 
         connected: bool = self.__connect_to_mqtt()
-        self.__send_configuration()
+        self.__initialise_server_configuration()
 
         if not connected:
             # TODO: For the current implementation, the GUI hasn't actually started yet.

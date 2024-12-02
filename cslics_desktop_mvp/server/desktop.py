@@ -153,6 +153,7 @@ class CslicsDesktopMVP:
         self.__subscribe_topic(comms_desktop.topic_viewport_drag, self.__on_message_viewport_drag, qos=2)
         self.__subscribe_topic(comms_desktop.topic_viewport_zoom, self.__on_message_viewport_zoom, qos=2)
         self.__subscribe_topic(comms_desktop.topic_model_upload, self.__on_model_upload, qos=2)
+        self.__subscribe_topic(comms_desktop.topic_model_delete, self.__on_model_delete, qos=2)
 
     def __subscribe_topic(self, topic: str, callback: Callable[[MQTTMessage], None], qos: int = 0) -> None:
         self.__client.subscribe(topic, qos=qos)
@@ -333,6 +334,24 @@ class CslicsDesktopMVP:
             return
 
         self.__publish_available_models()
+
+    def __on_model_delete(self, message: MQTTMessage) -> None:
+        try:
+            name: str = message.payload.decode(encoding=comms.string_encoding, errors='strict')
+        except Exception as e:
+            self.__logger.exception(e)
+            error_message = comms_desktop.ErrorMessage('Invalid message Received', 'Unable to decode model name!')
+            self.__client.publish(comms_desktop.topic_server_errors, error_message.pack())
+            return
+        
+        try:
+            self.__model_handler.delete_model(name)
+        except Exception as e:
+            self.__logger.exception(e)
+            error_message = comms_desktop.ErrorMessage('Delete Model Failed', f'Unable to delete model with name: {name}')
+            self.__client.publish(comms_desktop.topic_server_errors, error_message.pack())          
+
+        self.__publish_available_models() 
 
     def __perform_capture(self) -> None:
         self.__light_handler.update(self.__light_intensity_capture)

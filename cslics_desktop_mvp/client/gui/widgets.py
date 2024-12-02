@@ -4,7 +4,7 @@
 # Date:     2024-10-22
 
 from PySide6 import QtWidgets
-from PySide6.QtCore import QPoint, QSize, Qt, Slot
+from PySide6.QtCore import QPoint, QSize, Qt, Signal, Slot
 from PySide6.QtGui import QIcon, QImage, QMouseEvent, QPixmap, QResizeEvent, QWheelEvent
 from typing import Callable, List, Optional, Tuple, Union
 
@@ -17,7 +17,9 @@ def to_qimage(frame: bytes) -> QImage:
     image.loadFromData(frame)
     return image
 
-class SliderExtended(QtWidgets.QSlider):
+class QSliderExtended(QtWidgets.QSlider):
+    __signal_set_value = Signal(int)
+
     def __init__(self):
         super().__init__(Qt.Orientation.Horizontal)
 
@@ -30,6 +32,8 @@ class SliderExtended(QtWidgets.QSlider):
 
         self.valueChanged.connect(self.__on_value_changed)
         self.sliderReleased.connect(self.__on_released)
+
+        self.__signal_set_value.connect(self.__set_value)
 
     @Slot(int)
     def __on_value_changed(self, value: int) -> None:
@@ -47,9 +51,13 @@ class SliderExtended(QtWidgets.QSlider):
 
         self.__on_end_edit(self.__value)
 
-    def set_value(self, value: int) -> None:
+    @Slot(int)
+    def __set_value(self, value: int) -> None:
         self.__value = value
         self.setValue(value)
+
+    def set_value(self, value: int) -> None:
+        self.__signal_set_value.emit(value)
 
     def set_on_edit(self, callback: Callable[[int], None]) -> None:
         self.__on_edit = callback
@@ -57,69 +65,6 @@ class SliderExtended(QtWidgets.QSlider):
     def set_on_end_edit(self, callback: Callable[[int], None]) -> None:
         self.__on_end_edit = callback
 
-
-class ComboboxExtended(QtWidgets.QComboBox):
-    def __init__(self, items: List[str]):
-        super().__init__()
-
-        self.__items: List[str] = []
-        self.__on_edit: Optional[Callable[[str], None]] = None
-
-        self.set_items(items)
-        self.currentIndexChanged.connect(self.__on_value_changed)
-
-    @property
-    def items(self) -> List[str]:
-        return self.__items
-
-    @Slot(int)
-    def __on_value_changed(self, value: int) -> None:
-        if self.__on_edit is None:
-            return
-        
-        self.__on_edit(self.__items[value])
-
-    def set_items(self, items: List[str]) -> None:
-        selection: str = self.currentText()
-        
-        self.clear()
-        self.__items = items
-        self.addItems(items)
-
-        if selection in items:
-            self.set_value(selection)
-
-    def set_value(self, value: int) -> None:
-        if value >= len(self.__items):
-            raise IndexError(f'Index {value} was out of range! Must be < {len(self.__items)}')
-        
-        self.setCurrentIndex(value)
-
-    def set_value(self, value: str) -> None:
-        index: int = self.__items.index(value)
-        self.setCurrentIndex(index)
-
-    def set_on_edit(self, callback: Callable[[int], None]) -> None:
-        self.__on_edit = callback
-
-
-class LineEditExtended(QtWidgets.QLineEdit):
-    def __init__(self):
-        super().__init__()
-
-        self.__on_end_edit: Optional[Callable[[str], None]] = None
-
-        self.editingFinished.connect(self.__on_value_changed)
-    
-    @Slot()
-    def __on_value_changed(self) -> None:
-        if self.__on_end_edit is None:
-            return
-        
-        self.__on_end_edit(self.text())
-
-    def set_on_end_edit(self, callback: Callable[[str], None]) -> None:
-        self.__on_end_edit = callback
 
 class QRow(QtWidgets.QWidget):
     def __init__(self, contents: List[QtWidgets.QWidget]):
@@ -135,7 +80,11 @@ class QRow(QtWidgets.QWidget):
         self.setLayout(self.__layout)
 
 
-class ImageDisplay(QtWidgets.QLabel):
+class QImageDisplay(QtWidgets.QLabel):
+    __signal_set_image = Signal(QImage)
+    __signal_set_image_data = Signal(bytes)
+    __signal_clear_image = Signal()
+
     def __init__(self, min_width: int, min_height: int):
         super().__init__()
 
@@ -154,7 +103,10 @@ class ImageDisplay(QtWidgets.QLabel):
         self.on_zoom_listener: Optional[Callable[[float, float, int], None]] = None
 
         self.setMinimumSize(min_width, min_height)
-        self.redraw()
+        self.__signal_set_image.connect(self.__set_image)
+        self.__signal_set_image_data.connect(self.__set_image_data)
+        self.__signal_clear_image.connect(self.__clear_image)
+        self.__redraw()
     
     @Slot(QResizeEvent)
     def resizeEvent(self, event: QResizeEvent):
@@ -162,7 +114,7 @@ class ImageDisplay(QtWidgets.QLabel):
             size: QSize = event.size()
             self.on_viewport_changed_listener(size.width(), size.height())
         else:
-            self.redraw()
+            self.__redraw()
         
         return super().resizeEvent(event)
 
@@ -195,22 +147,22 @@ class ImageDisplay(QtWidgets.QLabel):
             self.on_drag_listener(delta.x() / self.width(), delta.y() / self.height())
 
         return super().mouseMoveEvent(event)
+    
+    @Slot(bytes)
+    def __set_image(self, image: Union[bytes | QImage | None]) -> None:
+        self.__image = image
+        self.__redraw()
 
-    def clear_image(self) -> None:
+    @Slot(QImage)
+    def __set_image_data(self, data: bytes) -> None:
+        self.__set_image(to_qimage(data))
+
+    @Slot()
+    def __clear_image(self) -> None:
         self.__image = None
-        self.redraw()
+        self.__redraw()
 
-    def set_image(self, data: Union[bytes | QImage]) -> None:
-        if isinstance(data, bytes):
-            self.__image = to_qimage(data)
-        elif isinstance(data, QImage):
-            self.__image = data
-        else:
-            raise TypeError(f'Parameter "data" must be of type bytes or QImage')
-        
-        self.redraw()
-
-    def redraw(self) -> None:
+    def __redraw(self) -> None:
         image: QImage
 
         if self.__image is None:
@@ -219,6 +171,16 @@ class ImageDisplay(QtWidgets.QLabel):
             image = self.__image.scaled(self.width(), self.height(), Qt.AspectRatioMode.KeepAspectRatio)
             
         self.setPixmap(QPixmap.fromImageInPlace(image))
+
+    def set_image(self, data: Union[bytes | QImage | None]) -> None:
+        if isinstance(data, bytes):
+            self.__signal_set_image_data.emit(data)
+        elif isinstance(data, QImage):
+            self.__signal_set_image.emit(data)
+        elif data is None:
+            self.__signal_clear_image.emit()
+        else:
+            raise TypeError(f'Parameter "data" must be of type bytes or QImage')
 
 
 class QHLine(QtWidgets.QFrame):

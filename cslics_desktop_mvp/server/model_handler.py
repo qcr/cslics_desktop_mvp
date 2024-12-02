@@ -102,6 +102,21 @@ class ModelHandler:
             self.__logger.exception(e)
             os.remove(model_path)
             raise e
+        
+    def delete_model(self, name: str) -> None:
+        to_delete: Optional[Path] = None
+
+        for model_file in self.__models_path.glob('*.pt'):
+            if model_file.stem != name:
+                continue
+
+            to_delete = model_file
+            break
+
+        if to_delete is None:
+            raise FileNotFoundError(f'Unable to find model file with stem: {name}!')
+
+        os.remove(to_delete)
 
     def process_frame(self, frame: numpy.ndarray) -> List[Box]:
         """
