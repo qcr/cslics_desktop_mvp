@@ -6,7 +6,7 @@
 from PySide6 import QtWidgets
 from PySide6.QtCore import Qt, Signal, Slot
 from typing import Callable, List, Optional
-from .widgets import QImageDisplay, QHLine
+from .widgets import QConfirmationDialog, QHLine, QImageDisplay
 from ..session import CaptureResult, Session
 
 class ResultInspectorRow(QtWidgets.QWidget):
@@ -266,10 +266,16 @@ class ResultsWidget(QtWidgets.QWidget):
         self.show()
 
     def __clear_results(self):
-        self.__session.clear_samples()
+        confirmation_dialog = QConfirmationDialog('Confirm Clear Results', 'Are you sure you want to clear all results for this session?')
+
+        if confirmation_dialog.exec():
+            self.__session.clear_samples()
 
     def __undo_result(self) -> None:
-        self.__session.pop_sample()
+        confirmation_dialog = QConfirmationDialog('Confirm Undo Capture', 'Are you sure you want to undo the latest capture?')
+
+        if confirmation_dialog.exec():
+            self.__session.pop_sample()
 
     def set_session(self, session: Session) -> None:
         if self.has_session:
