@@ -138,9 +138,9 @@ class MainWindow(QtWidgets.QMainWindow):
     
     @Slot()
     def __on_about(self) -> None:
-        window_title: str = f'{self.windowTitle()} - About'
+        text: str = f'''
+{self.windowTitle()}
 
-        text: str = '''
 Developed for the Australian Institute of Marine Science (AIMS)
 by the Queensland University of Technology (QUT)
 Robotics and Autonomous Systems Group (RaAS-G)
@@ -149,7 +149,7 @@ Developer(s):
 Alec Tutin - a.tutin@qut.edu.au
 '''
 
-        QtWidgets.QMessageBox.about(self, window_title, text)
+        QtWidgets.QMessageBox.about(self, 'About', text)
 
     @Slot()
     def __select_directory(self) -> None:
