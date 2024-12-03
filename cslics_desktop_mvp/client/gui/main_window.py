@@ -8,7 +8,7 @@ from PySide6 import QtWidgets
 from PySide6.QtCore import QRegularExpression, QSettings, Qt, Signal, Slot
 from PySide6.QtGui import QFontMetrics, QRegularExpressionValidator
 from typing import Callable, List, Optional
-from .widgets import QAlert, QImageDisplay, QRow, QSliderExtended
+from .widgets import QAlert, QConfirmationDialog, QImageDisplay, QRow, QSliderExtended
 from .widget_results import ResultsWidget
 from ..session import Session
 
@@ -206,9 +206,13 @@ Alec Tutin - a.tutin@qut.edu.au
         
         selected_model: str = self.__model_combobox.currentText()
 
-        # TODO: Confirmation dialog!
+        if selected_model == '':
+            return
 
-        self.__on_model_delete(selected_model)
+        confirmation_dialog = QConfirmationDialog('Confirm Delete Model', f'Are you sure you want to delete:\n{selected_model}')
+
+        if confirmation_dialog.exec():
+            self.__on_model_delete(selected_model)
 
     @Slot()
     def __on_apply_session_code(self) -> None:

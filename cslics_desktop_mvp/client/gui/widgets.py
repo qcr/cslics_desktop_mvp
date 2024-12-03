@@ -225,3 +225,22 @@ class QAlert(QtWidgets.QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+
+class QConfirmationDialog(QtWidgets.QDialog):
+    def __init__(self, title: str, message: str):
+        super().__init__()
+
+        self.setWindowTitle(title)
+        self.setMinimumSize(300, 180)
+
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 20)
+
+        message_label = QtWidgets.QLabel(message)
+        message_label.setWordWrap(True)
+        layout.addWidget(message_label)
+
+        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Yes | QtWidgets.QDialogButtonBox.StandardButton.No)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
