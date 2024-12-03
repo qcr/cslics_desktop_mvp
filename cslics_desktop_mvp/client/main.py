@@ -59,7 +59,7 @@ class CslicsDesktopClient:
         self.__options: Options = options
         self.__client_window: MainWindow = app
 
-        self.__shutdown_event = Event()
+        self.__connection_event = Event()
         self.__running: bool = True
 
         self.__service_state = comms_desktop.ServiceState.UNINITIALISED
@@ -83,11 +83,13 @@ class CslicsDesktopClient:
 
         self.__capture_handler = CaptureHandler(logger, on_capture_completed=self.__on_capture_completed)
 
-        self.__client = MQTTClient(CallbackAPIVersion.VERSION2, SOFTWARE_TAG)
+        self.__client: MQTTClient
+        self.__broker_connected: bool = False
+        self.__connection_thread = Thread(target=self.__connection_thread_loop, name='connection_thread')
 
         self.__data_thread_queue = Queue[Callable[[], None]]()
         self.__data_thread = Thread(target=self.__data_thread_loop, name='data_thread')
-        
+
         self.__client_window.register_close_callback(self.__shutdown)
 
         self.__client_window.set_light_intensity_value(light_intensity)
@@ -105,9 +107,22 @@ class CslicsDesktopClient:
         self.__client_window.stream_display.on_drag_listener = self.__stream_on_drag
         self.__client_window.stream_display.on_zoom_listener = self.__stream_on_zoom
         self.__client_window.stream_display.on_viewport_changed_listener = self.__stream_on_viewport_changed
+    
+    def __on_disconnect(self, client: MQTTClient, userdata, disconnect_flags, reason_code, properties) -> None:
+        if not self.__broker_connected or not self.__running:
+            return
+        
+        self.__logger.error('Lost connection to the MQTT broker!')
+        self.__client.loop_stop()
+        
+        self.__broker_connected = False
+        self.__connection_event.set()
 
     def __connect_to_mqtt(self) -> bool:
         self.__logger.info(f'Connecting to MQTT broker at {self.__options.broker_host}:{self.__options.broker_port}')
+        
+        self.__client = MQTTClient(CallbackAPIVersion.VERSION2, SOFTWARE_TAG)
+        self.__client.on_disconnect = self.__on_disconnect
 
         connected: bool = False
         
@@ -116,9 +131,11 @@ class CslicsDesktopClient:
                 self.__client.connect(self.__options.broker_host, self.__options.broker_port)
                 connected = True
             except:
-                time.sleep(1.0)
+                self.__connection_event.wait(5.0)
+                self.__connection_event.clear()
         
         if connected:
+            self.__logger.info('Connected to the MQTT Broker!')
             self.__subscribe()
             self.__client.loop_start()
             self.__client.publish(comms_desktop.topic_client_connected, comms.pack_bool_message(True), retain=True)
@@ -347,6 +364,20 @@ class CslicsDesktopClient:
 
         self.__write_session_result()
 
+    def __connection_thread_loop(self) -> None:
+        while self.__running:
+            if not self.__broker_connected:
+                self.__broker_connected = self.__connect_to_mqtt()
+                continue
+
+            self.__connection_event.wait()
+
+        if self.__broker_connected:
+            self.__logger.info('Disconnecting from MQTT broker...')
+            self.__client.disconnect()
+            self.__broker_connected = False
+
+
     def __data_thread_loop(self) -> None:
         while self.__running:
             job: Optional[Callable[[], None]] = None
@@ -365,22 +396,16 @@ class CslicsDesktopClient:
         self.__client.publish(comms_desktop.topic_client_connected, comms.pack_bool_message(False), retain=True)
 
         self.__running = False
-        self.__shutdown_event.set()
-        self.__client.disconnect()
+
+        self.__connection_event.set()
+        self.__connection_thread.join()
+
         self.__data_thread_queue.put(lambda: self.__logger.info('Shutting down the data thread...'))
+        self.__data_thread.join()
         
     def start(self) -> None:
         self.__data_thread.start()
-
-        connected: bool = self.__connect_to_mqtt()
-        self.__initialise_server_configuration()
-
-        if not connected:
-            # TODO: For the current implementation, the GUI hasn't actually started yet.
-            # self.__client_window.show_alert('Connection Failed', 'Unable to establish a connection to the MQTT broker!')
-            raise Exception('Unable to establish a connection to the MQTT broker!')
-        
-        self.__logger.info('Connection successful!')
+        self.__connection_thread.start()
 
 
 def main() -> None:
