@@ -3,9 +3,10 @@
 # Author:   Alec Tutin
 # Date:     2024-10-22
 
+from enum import Enum
 from PySide6 import QtWidgets
 from PySide6.QtCore import QPoint, QSize, Qt, Signal, Slot
-from PySide6.QtGui import QIcon, QImage, QMouseEvent, QPixmap, QResizeEvent, QWheelEvent
+from PySide6.QtGui import QFontMetrics, QIcon, QImage, QMouseEvent, QPixmap, QResizeEvent, QWheelEvent
 from typing import Callable, List, Optional, Tuple, Union
 
 def default_image(width: int, height: int) -> QImage:
@@ -198,6 +199,42 @@ class QVLine(QtWidgets.QFrame):
         self.setFrameShape(QtWidgets.QFrame.Shape.VLine)
         self.setFrameShadow(QtWidgets.QFrame.Shadow.Sunken)
 
+
+class StatusType(Enum):
+    OK = 0
+    Information = 1
+    Warning = 2
+    Alert = 3
+
+
+class QStatusRow(QRow):
+    __icon_map: dict[StatusType, str] = {
+        StatusType.OK: 'SP_MessageBoxInformation',
+        StatusType.Information: 'SP_MessageBoxInformation',
+        StatusType.Warning: 'SP_MessageBoxWarning',
+        StatusType.Alert: 'SP_MessageBoxCritical'
+    }
+
+    def __init__(self):
+        self.__icon = QtWidgets.QLabel()
+        self.__label = QtWidgets.QLabel()
+        self.__label.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Preferred)
+
+        super().__init__([self.__icon, self.__label])
+
+        self.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Minimum)
+        self.set_status(StatusType.Warning, 'Uninitialised!')
+
+    def set_status(self, type: StatusType, message: str):
+        pixmap = getattr(QtWidgets.QStyle, self.__icon_map[type])
+        icon = self.style().standardIcon(pixmap)
+        self.__icon.setPixmap(icon.pixmap(32, QIcon.Mode.Normal, QIcon.State.On))
+
+        metrics = QFontMetrics(self.__label.font())
+        elided_text: str = metrics.elidedText(message, Qt.TextElideMode.ElideLeft, self.__label.width())
+        self.__label.setText(elided_text)
+
+
 class QAlert(QtWidgets.QDialog):
     def __init__(self, title: str, message: str):
         super().__init__()
@@ -225,6 +262,7 @@ class QAlert(QtWidgets.QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+
 
 class QConfirmationDialog(QtWidgets.QDialog):
     def __init__(self, title: str, message: str):

@@ -3,7 +3,7 @@
 # Author:   Alec Tutin
 # Date:     2024-10-16
 
-import json, logging, time
+import json, logging
 from argparse import ArgumentParser
 from cslics_mqtt import comms
 from cslics_utilities import RendererNeuralResult
@@ -120,6 +120,7 @@ class CslicsDesktopClient:
 
     def __connect_to_mqtt(self) -> bool:
         self.__logger.info(f'Connecting to MQTT broker at {self.__options.broker_host}:{self.__options.broker_port}')
+        self.__client_window.set_connected_state(False)
         
         self.__client = MQTTClient(CallbackAPIVersion.VERSION2, SOFTWARE_TAG)
         self.__client.on_disconnect = self.__on_disconnect
@@ -134,11 +135,14 @@ class CslicsDesktopClient:
                 self.__connection_event.wait(5.0)
                 self.__connection_event.clear()
         
+        self.__client_window.set_connected_state(connected)
+
         if connected:
             self.__logger.info('Connected to the MQTT Broker!')
             self.__subscribe()
             self.__client.loop_start()
             self.__client.publish(comms_desktop.topic_client_connected, comms.pack_bool_message(True), retain=True)
+            self.__initialise_server_configuration()
         
         return connected
     

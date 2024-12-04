@@ -8,7 +8,7 @@ from PySide6 import QtWidgets
 from PySide6.QtCore import QRegularExpression, QSettings, Qt, Signal, Slot
 from PySide6.QtGui import QFontMetrics, QRegularExpressionValidator
 from typing import Callable, List, Optional
-from .widgets import QAlert, QConfirmationDialog, QImageDisplay, QRow, QSliderExtended
+from .widgets import StatusType, QAlert, QConfirmationDialog, QImageDisplay, QRow, QSliderExtended, QStatusRow
 from .widget_results import ResultsWidget
 from ..session import Session
 
@@ -18,6 +18,7 @@ class MainWindow(QtWidgets.QMainWindow):
     __signal_set_session = Signal(Session)
     __signal_set_capture_ready = Signal(bool)
     __signal_show_alert = Signal(str, str)
+    __signal_set_connection_state = Signal(bool)
 
     def __init__(self, window_name: str, logger: Logger):
         super().__init__()
@@ -35,54 +36,55 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self.setWindowTitle(window_name)
 
-        self.__base_widget = QtWidgets.QWidget()
-        self.__layout_base = QtWidgets.QHBoxLayout(self.__base_widget)
+        base_widget = QtWidgets.QWidget()
+        layout_base = QtWidgets.QHBoxLayout(base_widget)
         
         self.__stream_display = QImageDisplay(1024, 768)
-        self.__layout_base.addWidget(self.__stream_display)
+        layout_base.addWidget(self.__stream_display)
 
-        self.__controls_column_widget = QtWidgets.QFrame()
-        self.__controls_column_widget.setFrameStyle(QtWidgets.QFrame.Shape.StyledPanel | QtWidgets.QFrame.Shadow.Plain)
-        self.__controls_column_widget.setFixedWidth(400)
+        controls_column_widget = QtWidgets.QFrame()
+        controls_column_widget.setFrameStyle(QtWidgets.QFrame.Shape.StyledPanel | QtWidgets.QFrame.Shadow.Plain)
+        controls_column_widget.setFixedWidth(400)
 
-        self.__controls_column = QtWidgets.QVBoxLayout(self.__controls_column_widget)
+        controls_column = QtWidgets.QVBoxLayout(controls_column_widget)
 
-        self.__layout_base.addWidget(self.__controls_column_widget)
+        layout_base.addWidget(controls_column_widget)
 
-        self.__about_button = QtWidgets.QPushButton('About')
-        self.__about_button.clicked.connect(self.__on_about)
-        self.__controls_column.addWidget(self.__about_button)
+        self.__connection_status = QStatusRow()
+        controls_column.addWidget(self.__connection_status)
 
-        self.__controls_column.addSpacing(10)
+        about_button = QtWidgets.QPushButton('About')
+        about_button.clicked.connect(self.__on_about)
+        controls_column.addWidget(about_button)
+
+        controls_column.addSpacing(10)
 
         self.__directory_text = QtWidgets.QLabel('Please select a directory!')
         self.__directory_text.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Preferred)
-        self.__directory_select_button = QtWidgets.QPushButton('Select')
-        self.__directory_select_button.clicked.connect(self.__select_directory)
-        self.__directory_selection_row = QRow([self.__directory_text, self.__directory_select_button])
-        self.__add_labelled_widget('Output Directory', self.__directory_selection_row)
+        directory_select_button = QtWidgets.QPushButton('Select')
+        directory_select_button.clicked.connect(self.__select_directory)
+        self.__add_labelled_widget(controls_column, 'Output Directory', QRow([self.__directory_text, directory_select_button]))
 
         self.__light_intensity_slider = QSliderExtended()
-        self.__add_labelled_widget('Light Intensity', self.__light_intensity_slider)
+        self.__add_labelled_widget(controls_column, 'Light Intensity', self.__light_intensity_slider)
 
         self.__camera_focus_slider = QSliderExtended()
-        self.__add_labelled_widget('Camera Focus', self.__camera_focus_slider)
+        self.__add_labelled_widget(controls_column, 'Camera Focus', self.__camera_focus_slider)
 
         model_label = QtWidgets.QLabel('Model')
         model_label.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Preferred)
         self.__model_upload_button = QtWidgets.QPushButton('Upload')
         self.__model_upload_button.clicked.connect(self.__select_model_for_upload)
-        self.__controls_column.addWidget(QRow([model_label, self.__model_upload_button]))
+        controls_column.addWidget(QRow([model_label, self.__model_upload_button]))
+
         self.__model_combobox = QtWidgets.QComboBox()
         self.__model_combobox.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Preferred)
         self.__model_combobox.currentTextChanged.connect(self.__on_model_selected)
-        self.__model_combobox.setEnabled(False)
         self.__model_delete_button = QtWidgets.QPushButton('Delete')
         self.__model_delete_button.clicked.connect(self.__delete_selected_model)
-        self.__model_delete_button.setEnabled(False)
-        self.__controls_column.addWidget(QRow([self.__model_combobox, self.__model_delete_button]))
+        controls_column.addWidget(QRow([self.__model_combobox, self.__model_delete_button]))
 
-        self.__controls_column.addStretch()
+        controls_column.addStretch()
 
         session_code_regex = QRegularExpression('^[0-9A-z_-]+$')
 
@@ -94,24 +96,25 @@ class MainWindow(QtWidgets.QMainWindow):
         self.__session_code_apply_button.setEnabled(False)
         self.__session_code_apply_button.clicked.connect(self.__on_apply_session_code)
 
-        self.__session_code_row = QRow([self.__session_code_input, self.__session_code_apply_button])
+        self.__add_labelled_widget(controls_column, 'Session Code', QRow([self.__session_code_input, self.__session_code_apply_button]))
 
-        self.__add_labelled_widget('Session Code', self.__session_code_row)
-
+        self.__server_connected: bool = False
         self.__capture_ready: bool = False
         self.__output_path_set: bool = False
         self.__capture_button = QtWidgets.QPushButton('Capture!')
-        self.__capture_button.setEnabled(False)
         self.__capture_button.clicked.connect(self.__on_capture)
-        self.__controls_column.addWidget(self.__capture_button)
+        controls_column.addWidget(self.__capture_button)
 
         self.__signal_set_session.connect(self.__set_session)
         self.__signal_set_capture_ready.connect(self.__set_capture_ready)
         self.__signal_set_output_directory.connect(self.__set_output_directory)
         self.__signal_set_available_models.connect(self.__set_available_models)
         self.__signal_show_alert.connect(self.__show_alert)
+        self.__signal_set_connection_state.connect(self.__set_connection_state)
 
-        self.setCentralWidget(self.__base_widget)
+        self.__set_connection_state(False)
+
+        self.setCentralWidget(base_widget)
 
         self.__results_window = ResultsWidget(window_name)
 
@@ -124,9 +127,9 @@ class MainWindow(QtWidgets.QMainWindow):
 
         super().closeEvent(event)
 
-    def __add_labelled_widget(self, label: str, widget: QtWidgets.QWidget) -> None:
-        self.__controls_column.addWidget(QtWidgets.QLabel(label))
-        self.__controls_column.addWidget(widget)
+    def __add_labelled_widget(self, layout: QtWidgets.QLayout, label: str, widget: QtWidgets.QWidget) -> None:
+        layout.addWidget(QtWidgets.QLabel(label))
+        layout.addWidget(widget)
     
     @property
     def settings(self) -> QSettings:
@@ -264,15 +267,35 @@ Alec Tutin - a.tutin@qut.edu.au
         if selection in models:
             self.__model_combobox.setCurrentText(selection)
         
-        self.__model_combobox.setEnabled(len(models) > 0)
+        self.__update_model_features_enabled()
 
     @Slot(str, str)
     def __show_alert(self, title: str, message: str) -> None:
         QAlert(title, message).exec()
 
+    @Slot(bool)
+    def __set_connection_state(self, connected: bool) -> None:
+        self.__server_connected = connected
+
+        if connected:
+            self.__connection_status.set_status(StatusType.OK, 'Connected to Server!')
+        else:
+            self.__connection_status.set_status(StatusType.Warning, 'Attempting to connect to server...')
+
+        self.__light_intensity_slider.setEnabled(connected)
+        self.__camera_focus_slider.setEnabled(connected)
+
+        self.__update_model_features_enabled()
+        self.__update_capture_enabled()
+
     def __update_capture_enabled(self) -> None:
-        enabled: bool = self.__output_path_set and self.__capture_ready and self.__results_window.has_session
+        enabled: bool = self.__server_connected and self.__output_path_set and self.__capture_ready and self.__results_window.has_session
         self.__capture_button.setEnabled(enabled)
+
+    def __update_model_features_enabled(self) -> None:
+        self.__model_upload_button.setEnabled(self.__server_connected)
+        self.__model_delete_button.setEnabled(self.__server_connected and self.__model_combobox.currentText() != '')
+        self.__model_combobox.setEnabled(self.__server_connected and self.__model_combobox.count() > 0)
 
     def set_output_directory(self, directory: str) -> None:
         self.__signal_set_output_directory.emit(directory)
@@ -320,6 +343,9 @@ Alec Tutin - a.tutin@qut.edu.au
 
     def show_alert(self, title: str, message: str) -> None:
         self.__signal_show_alert.emit(title, message)
+
+    def set_connected_state(self, connected: bool) -> None:
+        self.__signal_set_connection_state.emit(connected)
 
     def register_close_callback(self, callback: Callable[[], None]) -> None:
         self.__close_callbacks.append(callback)
