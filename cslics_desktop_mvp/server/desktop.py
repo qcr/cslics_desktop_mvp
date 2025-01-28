@@ -29,11 +29,10 @@ i2c_bus: int = 4
 camera_auto_calibrate_time: float = 2.0
 
 class Options:
-    __broker_host: str = 'localhost'
-    __broker_port: int = 1883
-    __models_path: Path
-
     def __init__(self):
+        self.__broker_host: str = 'localhost'
+        self.__broker_port: int = 1883
+
         parser = ArgumentParser(SOFTWARE_TAG, description='Host for the Minimum Viable Product of CSLICS Desktop')
         parser.add_argument('-b', '--broker_host', metavar='host', default=self.__broker_host, help='URI for the MQTT broker host')
         parser.add_argument('-p', '--broker_port', metavar='port', default=self.__broker_port, type=int, help='Port for the MQTT broker host')

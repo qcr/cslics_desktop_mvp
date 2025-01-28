@@ -28,10 +28,10 @@ SOFTWARE_TAG: str = f'{SOFTWARE_NAME} {SOFTWARE_VERSION}'
 file_timestamp_format: str = '%Y%m%d_%H%M%S'
 
 class Options:
-    __broker_host: str = 'cslics-desktop.local'
-    __broker_port: int = 1883
-
     def __init__(self):
+        self.__broker_host: str = 'cslics-desktop.local'
+        self.__broker_port: int = 1883
+
         parser = ArgumentParser(SOFTWARE_TAG, description='Host for the Minimum Viable Product of CSLICS Desktop')
         parser.add_argument('-b', '--broker-host', metavar='host', default=self.__broker_host, help='URI for the MQTT broker host')
         parser.add_argument('-p', '--broker-port', metavar='port', default=self.__broker_port, type=int, help='Port for the MQTT broker host')
