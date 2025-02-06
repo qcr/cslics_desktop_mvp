@@ -5,6 +5,7 @@
 
 import json, logging
 from argparse import ArgumentParser
+from cslics_desktop_mvp import software_version
 from cslics_mqtt import comms
 from cslics_utilities import RendererNeuralResult
 from cslics_utilities.capture_handler import CaptureHandler, CaptureResult, encode_boxes_as_json
@@ -22,8 +23,7 @@ from .session import Session
 from .gui.app_handler import AppHandler, MainWindow
 
 SOFTWARE_NAME: str = 'cslics_desktop_mvp_client'
-SOFTWARE_VERSION: str = comms_desktop.version
-SOFTWARE_TAG: str = f'{SOFTWARE_NAME} {SOFTWARE_VERSION}'
+SOFTWARE_TAG: str = f'{SOFTWARE_NAME} {software_version}'
 
 file_timestamp_format: str = '%Y%m%d_%H%M%S'
 
@@ -240,7 +240,7 @@ class CslicsDesktopClient:
         self.__client.publish(comms_desktop.topic_trigger)
 
     def __on_set_light_intensity(self, value: int) -> None:
-        self.__client.publish(comms_desktop.topic_config_light, comms.lite.LightConfiguration(value).pack(), retain=True)
+        self.__client.publish(comms_desktop.topic_config_light, comms.LightConfiguration(value).pack(), retain=True)
 
     def __on_store_light_intensity(self, value: int) -> None:
         self.__settings.setValue(CslicsDesktopClient.__store_light_intensity, value)
@@ -421,7 +421,7 @@ def main() -> None:
 
     options: Options = Options()
 
-    app = AppHandler(SOFTWARE_VERSION, logger)
+    app = AppHandler(software_version, logger)
 
     client = CslicsDesktopClient(options, app.main_window, logger)
     client.start()

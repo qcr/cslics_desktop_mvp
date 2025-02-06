@@ -8,7 +8,6 @@ from cslics_mqtt import comms
 from enum import Enum
 from typing import List, Optional, Tuple
 
-version: str = 'v1.14'
 mqtt_prefix: str = 'cslics_desktop'
 
 topic_server_version: str = f'{mqtt_prefix}/server/{comms.TOPIC_POSTFIX_VERSION}'

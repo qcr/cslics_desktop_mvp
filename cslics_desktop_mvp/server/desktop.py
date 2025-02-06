@@ -5,6 +5,7 @@
 
 import cv2, logging, math, numpy, signal, time
 from argparse import ArgumentParser
+from cslics_desktop_mvp import software_version
 from cslics_light_rpi.lumen_handler import LumenHandler
 from cslics_mqtt import comms
 from cslics_utilities import ArducamFocuser
@@ -22,8 +23,7 @@ from .model_handler import ModelHandler
 from .viewport_handler import Rect, ViewportHandler
 
 SOFTWARE_NAME: str = 'cslics_desktop_mvp'
-SOFTWARE_VERSION: str = comms_desktop.version
-SOFTWARE_TAG: str = f'{SOFTWARE_NAME} {SOFTWARE_VERSION}'
+SOFTWARE_TAG: str = f'{SOFTWARE_NAME} {software_version}'
 
 i2c_bus: int = 4
 camera_auto_calibrate_time: float = 2.0
@@ -136,7 +136,7 @@ class CslicsDesktopMVP:
         
         if connected:
             self.__subscribe()
-            self.__client.publish(comms_desktop.topic_server_version, comms_desktop.version, retain=True)
+            self.__client.publish(comms_desktop.topic_server_version, software_version, retain=True)
             self.__client.publish(comms_desktop.topic_model_metadata, None, retain=True)
             self.__client.loop_start()
         
@@ -213,10 +213,10 @@ class CslicsDesktopMVP:
 
     def __on_message_configure_light(self, message: MQTTMessage) -> None:
         try:
-            settings: comms.lite.LightConfiguration = comms.lite.LightConfiguration.from_buffer(message.payload)
+            settings: comms.LightConfiguration = comms.LightConfiguration.from_buffer(message.payload)
         except Exception as e:
             self.__logger.exception(e)
-            error_message = comms_desktop.ErrorMessage('Invalid message Received', f'Server was unable to decode {comms.lite.LightConfiguration.__name__} message!')
+            error_message = comms_desktop.ErrorMessage('Invalid message Received', f'Server was unable to decode {comms.LightConfiguration.__name__} message!')
             self.__client.publish(comms_desktop.topic_server_errors, error_message.pack())
             return
 
