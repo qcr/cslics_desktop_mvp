@@ -1,5 +1,17 @@
 ## CSLICS Desktop MVP
 
+## Setup on Windows
+
+Install the latest version of Python3 available in the Windows store.
+Extract this project onto your PC in a directory which does not have an overly long path (this has caused issues with installation of dependencies in the past).
+
+Double-click the `install.bat` script which will create a virtual environment and install the application dependencies into it.
+
+Once this is done `cslics_desktop.bat` will have been created. Double-click this to run the application.
+
+
+## Setup on Linux
+
 ### Setup for the client
 
 ```
