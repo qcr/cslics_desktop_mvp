@@ -26,3 +26,11 @@ Should this not be the case, more explanation for the arguments is provided usin
 ```
 python3 -m cslics_desktop_mvp.client.main -b 192.168.1.20
 ```
+
+### Troubleshooting
+
+If attempting to run on Ubuntu with the XOrg display manager, either switch to Wayland display manager when logging in or install the following dependency:
+
+```
+# apt install libxcb-cursor0
+```
