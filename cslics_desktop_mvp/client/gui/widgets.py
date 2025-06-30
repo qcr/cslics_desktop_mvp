@@ -154,7 +154,7 @@ class QImageDisplay(QtWidgets.QLabel):
         self.__image = image
         self.__redraw()
 
-    @Slot(QImage)
+    @Slot(bytes)
     def __set_image_data(self, data: bytes) -> None:
         self.__set_image(to_qimage(data))
 
