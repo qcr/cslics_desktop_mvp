@@ -100,7 +100,7 @@ class CslicsDesktopClient:
 
         light_intensity = self.__settings.value(CslicsDesktopClient.__store_light_intensity, int(0.2 * 255), int)
         camera_focus: int = self.__settings.value(CslicsDesktopClient.__store_camera_focus, 0, int)
-        self.__camera_configuration = comms.CameraSettings(camera_focus, 128, True, 128, True)
+        self.__camera_configuration = comms.CameraSettings(camera_focus, 128, True, 128, True, light_intensity)
 
         self.__session: Optional[Session] = None
 
@@ -263,7 +263,16 @@ class CslicsDesktopClient:
         self.__client.publish(comms_desktop.topic_trigger)
 
     def __on_set_light_intensity(self, value: int) -> None:
-        self.__client.publish(comms_desktop.topic_config_light, comms.LightConfiguration(value).pack(), retain=True)
+        self.__camera_configuration = comms.CameraSettings(
+            self.__camera_configuration.focus,
+            self.__camera_configuration.exposure,
+            self.__camera_configuration.exposure_auto,
+            self.__camera_configuration.temperature,
+            self.__camera_configuration.temperature_auto,
+            value
+        )
+        
+        self.__client.publish(comms_desktop.topic_config_camera, self.__camera_configuration.pack(), retain=True)
 
     def __on_store_light_intensity(self, value: int) -> None:
         self.__settings.setValue(CslicsDesktopClient.__store_light_intensity, value)
@@ -274,7 +283,8 @@ class CslicsDesktopClient:
             self.__camera_configuration.exposure,
             self.__camera_configuration.exposure_auto,
             self.__camera_configuration.temperature,
-            self.__camera_configuration.temperature_auto
+            self.__camera_configuration.temperature_auto,
+            self.__camera_configuration.light_intensity
         )
         
         self.__client.publish(comms_desktop.topic_config_camera, self.__camera_configuration.pack(), retain=True)

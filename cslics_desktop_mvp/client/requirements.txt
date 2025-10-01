@@ -2,3 +2,4 @@ numpy>=1.26.4
 opencv-python>=4.9.0.80
 paho-mqtt>=2.1.0
 pyside6>=6.8.0.1
+cslics_mqtt>=1.0.3

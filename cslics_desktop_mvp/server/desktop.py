@@ -168,7 +168,6 @@ class CslicsDesktopMVP:
     def __subscribe(self) -> None:
         self.__subscribe_topic(comms_desktop.topic_client_connected, self.__on_message_client_connected, qos=2)
         self.__subscribe_topic(comms_desktop.topic_trigger, self.__on_message_trigger, qos=2)
-        self.__subscribe_topic(comms_desktop.topic_config_light, self.__on_message_configure_light, qos=2)
         self.__subscribe_topic(comms_desktop.topic_config_camera, self.__on_message_configure_camera, qos=2)
         self.__subscribe_topic(comms_desktop.topic_config_model, self.__on_message_configure_model, qos=2)
         self.__subscribe_topic(comms_desktop.topic_viewport_size, self.__on_message_viewport_size, qos=2)
@@ -234,22 +233,11 @@ class CslicsDesktopMVP:
             self.__light_handler.stop()
             self.__camera_handler.stop()
 
-    def __on_message_configure_light(self, message: MQTTMessage) -> None:
-        try:
-            settings: comms.LightConfiguration = comms.LightConfiguration.from_buffer(message.payload)
-        except Exception as e:
-            self.__logger.exception(e)
-            error_message = comms_desktop.ErrorMessage('Invalid message Received', f'Server was unable to decode {comms.LightConfiguration.__name__} message!')
-            self.__client.publish(comms_desktop.topic_server_errors, error_message.pack())
-            return
-
-        self.__light_intensity_capture = settings.intensity / 255.0
-        self.__light_demonstrator.demonstrate(active_time=10.0, intensity=self.__light_intensity_capture)
-
     def __on_message_configure_camera(self, message: MQTTMessage) -> None:
         settings: comms.CameraSettings = comms.CameraSettings.from_buffer(message.payload)
 
         focus: int = int((settings.focus / 255.0) * 1000.0)
+        self.__light_intensity_capture = settings.light_intensity / 255.0
 
         self.__light_demonstrator.demonstrate(active_time=10.0, intensity=self.__light_intensity_capture)
         self.__focuser.set(ArducamFocuser.OPT_FOCUS, focus)
