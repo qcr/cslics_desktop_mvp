@@ -1,6 +1,6 @@
 [submodule "cslics_light_rpi"]
 	path = cslics_light_rpi
-	url = git@github.com:REF-RAS/cslics_light_rpi.git
+	url = git@github.com:qcr/cslics_light_rpi.git
 [submodule "cslics_utilities"]
 	path = cslics_utilities
-	url = git@github.com:REF-RAS/cslics_utilities.git
+	url = git@github.com:qcr/cslics_utilities.git
