@@ -152,7 +152,10 @@ class ModelHandler:
             self.__model.fuse()
             self.__is_fused = True
         
-        results: Results = self.__model(frame, agnostic_nms=True, max_det=999, conf=self.__conf, iou=self.__iou)[0]
+        # the model from YOLO Ultralytics will assume that a numpy frame from OpenCV is in BGR format, but the model was trained on RGB images, so we need to convert it to RGB before processing
+        # we also increase max_det to 9999, because in very high density image situations for CSLICS Desktop, we can easily exceed 3000 detections
+        frame_BGR = cv2.cvtColor(frame, cv2.COLOR_BGR2BGR)
+        results: Results = self.__model(frame_BGR, agnostic_nms=True, max_det=9999, conf=self.__conf, iou=self.__iou)[0]
 
         result_count: int = len(results)
 
